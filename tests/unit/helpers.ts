@@ -74,4 +74,4 @@ export function withCompressedPixels(bytes: Uint8Array, transferSyntax: string, 
   return new Uint8Array(message.write());
 }
 
-export const sample = (opts?: Parameters<typeof makeSampleSeries>[0]) => makeSampleSeries({ size: 32, slices: 4, ...opts });
+export const sample = (opts?: Parameters<typeof makeSampleSeries>[0]) => makeSampleSeries({ size: 32, slices: 4, thickness: 4, ...opts });

@@ -18,9 +18,9 @@ test('sample CT loads into a series with a thumbnail and overlay', async ({ page
   await loadSample(page);
   await expect(page.locator('#empty')).toBeHidden();
   await expect(page.locator('.study-patient')).toHaveText('PHANTOM HEAD');
-  await expect(page.locator('.series-meta')).toContainText('40 images');
+  await expect(page.locator('.series-meta')).toContainText('96 images');
   await expect(overlay(page)).toContainText('W 80  L 40');
-  await expect(page.locator('#slice-label')).toHaveText('20 / 40');
+  await expect(page.locator('#slice-label')).toHaveText('48 / 96');
 });
 
 test('wheel, keys and slider move through slices', async ({ page }) => {
@@ -28,17 +28,17 @@ test('wheel, keys and slider move through slices', async ({ page }) => {
   const canvas = viewportCanvas(page);
   await canvas.hover();
   await page.mouse.wheel(0, 100);
-  await expect(page.locator('#slice-label')).toHaveText('21 / 40');
+  await expect(page.locator('#slice-label')).toHaveText('49 / 96');
   await page.mouse.wheel(0, -100);
   await page.mouse.wheel(0, -100);
-  await expect(page.locator('#slice-label')).toHaveText('19 / 40');
+  await expect(page.locator('#slice-label')).toHaveText('47 / 96');
   await canvas.focus();
   await page.keyboard.press('End');
-  await expect(overlay(page)).toContainText('Im 40 / 40');
+  await expect(overlay(page)).toContainText('Im 96 / 96');
   await page.keyboard.press('PageUp');
-  await expect(page.locator('#slice-label')).toHaveText('30 / 40');
+  await expect(page.locator('#slice-label')).toHaveText('86 / 96');
   await page.locator('#slice').fill('5');
-  await expect(overlay(page)).toContainText('Im 5 / 40');
+  await expect(overlay(page)).toContainText('Im 5 / 96');
 });
 
 test('presets, right-drag window/level, invert and reset', async ({ page }) => {
@@ -102,7 +102,7 @@ test('cine plays and pauses', async ({ page }) => {
   await loadSample(page);
   await page.locator('#play').click();
   await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#slice-label')).not.toHaveText('20 / 40');
+  await expect(page.locator('#slice-label')).not.toHaveText('48 / 96');
   await page.locator('#play').click();
   await expect(page.locator('#play')).toHaveAttribute('aria-pressed', 'false');
 });
@@ -155,18 +155,18 @@ test('anonymize & export downloads a de-identified zip', async ({ page }) => {
   await loadSample(page);
   await page.locator('#anonymize').click();
   await expect(page.locator('#export-dlg')).toBeVisible();
-  await expect(page.locator('#scope-series')).toHaveText('(40 files)');
+  await expect(page.locator('#scope-series')).toHaveText('(96 files)');
   await expect(page.locator('#burned-in')).toBeHidden();
   await page.locator('input[name="patientName"]').fill('CASE^ONE');
   await page.locator('select[name="dates"]').selectOption('remove');
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export-run').click()]);
   expect(download.suggestedFilename()).toMatch(/^anonymized-dicom-\d{8}\.zip$/);
-  await expect(page.locator('#export-status')).toHaveText('Saved 40 files.');
+  await expect(page.locator('#export-status')).toHaveText('Saved 96 files.');
 
   const entries = unzipSync(new Uint8Array(readFileSync((await download.path())!)));
   const names = Object.keys(entries);
-  expect(names).toHaveLength(40);
-  expect(names[0]).toMatch(/^anonymized\/S01_Axial_4mm\/IM\d{4}\.dcm$/);
+  expect(names).toHaveLength(96);
+  expect(names[0]).toMatch(/^anonymized\/S01_Axial_2\.4mm\/IM\d{4}\.dcm$/);
   const ds = dicomParser.parseDicom(entries[names[0]]);
   expect(ds.string('x00100010')).toBe('CASE^ONE');
   expect(ds.string('x00100020')).toBe('ANON-0001');
@@ -183,7 +183,7 @@ test('anonymize & export downloads a de-identified zip', async ({ page }) => {
 test('PNG export downloads the current view', async ({ page }) => {
   await loadSample(page);
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#save-png').click()]);
-  expect(download.suggestedFilename()).toBe('image-20.png');
+  expect(download.suggestedFilename()).toBe('image-48.png');
   const head = readFileSync((await download.path())!).subarray(1, 4).toString();
   expect(head).toBe('PNG');
 });

@@ -43,3 +43,18 @@ test('SEO: metadata, structured data, about page and sitemap', async ({ page, re
   expect(faq['@type']).toBe('FAQPage');
   await expect(page.locator('a.cta').first()).toHaveAttribute('href', '../');
 });
+
+test('production build: 3D rendering and the mesh worker run under the CSP', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('/');
+  await page.locator('#sample').click();
+  await page.locator('[data-mode="3d"]').click();
+  await expect.poll(() => page.evaluate(() => (window as any).__app.three?.renderer.frames ?? 0)).toBeGreaterThan(0);
+  await page.locator('#mesh-step').selectOption('4');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#mesh-export').click()]);
+  expect(download.suggestedFilename()).toMatch(/\.stl$/);
+  await expect(page.locator('#mesh-status')).toContainText('triangles');
+  expect(errors).toEqual([]);
+});

@@ -15,13 +15,17 @@ Content-Security-Policy with `connect-src 'self'`).
 - Grayscale 8–32 bit (BitsStored masking/sign-extension), MONOCHROME1/2, RGB, YBR, palette color, multi-frame.
 - Window/level (drag or presets), zoom, pan, rotate, flip, invert, cine, pinch-zoom.
 - Length measurement in mm, value under the cursor (HU for CT), corner overlay that can be hidden.
+- MPR: axial/coronal/sagittal reformats from the volume, linked crosshair, shared window/level.
+- 3D: WebGL2 ray-marched volume rendering (shaded iso-surface, colour DVR, MIP), crop box, standard views.
+- 3D model export: Surface Nets iso-surface in a Web Worker → closed STL/OBJ in patient mm (LPS),
+  largest-piece filter, Taubin smoothing, detail control; winding fixed for mirrored geometry.
 - Searchable tag browser including sequences.
 - Anonymize & export (DICOM PS3.15 Basic Profile subset): patient name/ID replaced, identifying
   fields removed, all person names emptied, UIDs remapped consistently, dates shifted/removed/kept,
   private tags, curves and overlays removed. Pixel data is copied unchanged; burned-in text is
   flagged, not removed.
 - PNG export of the current view (no patient text).
-- Built-in synthetic head CT phantom for trying it out.
+- Built-in synthetic head CT phantom (96 slices, partial-volume edges) for trying it out.
 
 ## Develop
 

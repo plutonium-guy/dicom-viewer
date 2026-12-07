@@ -37,12 +37,12 @@ export async function openFiles(page: Page, files: Payload[]) {
   await page.locator('#file-input').setInputFiles(files);
 }
 
-export const overlay = (page: Page) => page.locator('.overlay');
+export const overlay = (page: Page) => page.locator('#viewport .overlay');
 
 export async function loadSample(page: Page) {
   await page.locator('#sample').click();
   await expect(page.locator('.series img[src]')).toHaveCount(1);
-  await expect(overlay(page)).toContainText('Im 20 / 40');
+  await expect(overlay(page)).toContainText('Im 48 / 96');
 }
 
-export const viewportCanvas = (page: Page) => page.locator('canvas.viewport-canvas');
+export const viewportCanvas = (page: Page) => page.locator('#viewport canvas');

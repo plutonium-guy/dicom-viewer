@@ -6,26 +6,93 @@ import { formatDate, groupStudies, type Series, type Study } from './dicom/serie
 import { expand, fromDataTransfer, fromFileList, type InputFile } from './load';
 import { download, exportAnonymized } from './ui/export';
 import { TagPanel } from './ui/tags';
+import { ThreeView } from './ui/three';
+import { FrameCache } from './view/cache';
 import { CT_PRESETS, defaultWindow, paint } from './view/render';
+import { SeriesSource } from './view/source';
 import { Viewport, type Tool } from './view/viewport';
+import { fromVoxel, PlaneSource, toVoxel, type PlaneAxis } from './volume/mpr';
+import { buildVolume, volumeProblem, type Volume } from './volume/volume';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+type Mode = '2d' | 'mpr' | '3d';
 
 const state = {
   instances: [] as Instance[],
   studies: [] as Study[],
   current: null as Series | null,
+  mode: '2d' as Mode,
 };
 
-const viewport = new Viewport($('#viewport'), {
-  onChange: () => syncControls(),
-  onError: (message) => {
-    const el = $('#viewport-msg');
-    el.hidden = !message;
-    el.textContent = message ? `Can't show this image: ${message}` : '';
-  },
-});
+const cache = new FrameCache();
+const showError = (message: string | null) => {
+  const el = $('#viewport-msg');
+  el.hidden = !message;
+  el.textContent = message ? `Can't show this image: ${message}` : '';
+};
+
+// ---------- viewports ----------
+
+const main = new Viewport($('#viewport'), { onChange: () => syncControls(), onError: showError });
+let active: Viewport = main;
+
+const AXES: PlaneAxis[] = ['k', 'j', 'i'];
+const mpr = new Map<PlaneAxis, Viewport>();
+/** Shared crosshair position in voxel coordinates. */
+let cursorVoxel: [number, number, number] | null = null;
+
+function mprViewport(axis: PlaneAxis): Viewport {
+  let vp = mpr.get(axis);
+  if (vp) return vp;
+  const host = document.querySelector<HTMLElement>(`.mpr-cell[data-axis="${axis}"]`)!;
+  vp = new Viewport(host, {
+    onChange: () => {
+      // Scrolling one plane moves the crosshair lines in the others.
+      if (cursorVoxel && vp!.source) {
+        const k = { i: 0, j: 1, k: 2 }[axis];
+        if (Math.floor(cursorVoxel[k]) !== vp!.index) {
+          cursorVoxel[k] = vp!.index + 0.5;
+          syncCrosshair(axis);
+        }
+      }
+      if (vp === active) syncControls();
+    },
+    onError: showError,
+    onActivate: () => setActive(vp!),
+    onWindow: (w) => mpr.forEach((other) => other !== vp && other.setWindow(w)),
+    onPick: (p) => {
+      cursorVoxel = toVoxel(axis, vp!.index, p);
+      syncCrosshair(axis);
+    },
+  });
+  vp.tool = main.tool;
+  mpr.set(axis, vp);
+  return vp;
+}
+
+function syncCrosshair(from: PlaneAxis) {
+  if (!cursorVoxel) return;
+  for (const [axis, vp] of mpr) {
+    const { index, point } = fromVoxel(axis, cursorVoxel);
+    vp.crosshair = point;
+    if (axis !== from) vp.setIndex(index);
+    vp.draw();
+  }
+}
+
+function setActive(vp: Viewport) {
+  if (active === vp) return;
+  active = vp;
+  document.querySelectorAll('.mpr-cell').forEach((c) => c.classList.toggle('active', c.contains(vp.canvas)));
+  syncControls();
+}
+
+/** Viewports that toolbar actions apply to in the current mode. */
+const targets = (): Viewport[] => (state.mode === 'mpr' ? [...mpr.values()] : [main]);
+
+let three: ThreeView | null = null;
 const tags = new TagPanel($('#tags-panel'));
 
 // ---------- toast ----------
@@ -38,6 +105,94 @@ function toast(message: string, ms = 3500) {
   clearTimeout(toastTimer);
   if (ms) toastTimer = window.setTimeout(() => (el.hidden = true), ms);
 }
+
+// ---------- volume ----------
+
+const volumes = new WeakMap<Series, Promise<Volume>>();
+
+function getVolume(series: Series): Promise<Volume> {
+  let p = volumes.get(series);
+  if (!p) {
+    const busy = $('#busy');
+    const fill = $('#busy-fill');
+    busy.hidden = false;
+    fill.style.width = '0%';
+    $('#busy-text').textContent = 'Building 3D volume…';
+    p = buildVolume(series, {
+      onProgress: (done, total) => {
+        fill.style.width = `${Math.round((done / total) * 100)}%`;
+        $('#busy-text').textContent = `Building 3D volume · ${done} / ${total} slices`;
+      },
+    });
+    p.finally(() => (busy.hidden = true)).catch(() => volumes.delete(series));
+    volumes.set(series, p);
+  }
+  return p;
+}
+
+async function setMode(mode: Mode) {
+  const series = state.current;
+  if (mode !== '2d') {
+    const problem = volumeProblem(series);
+    if (problem) {
+      toast(problem);
+      return;
+    }
+  }
+  state.mode = mode;
+  main.stop();
+  mpr.forEach((vp) => vp.stop());
+  $('#app').dataset.mode = mode;
+  $('#viewport').hidden = mode !== '2d';
+  $('#mpr').hidden = mode !== 'mpr';
+  $('#three').hidden = mode !== '3d';
+  document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  showError(null);
+
+  if (mode === '2d') {
+    setActive(main);
+    if (main.tool === 'crosshair') setTool('window');
+    syncControls();
+    return;
+  }
+  let volume: Volume;
+  try {
+    volume = await getVolume(series!);
+  } catch (err) {
+    toast(`3D unavailable: ${err instanceof Error ? err.message : String(err)}`, 6000);
+    setMode('2d');
+    return;
+  }
+  if (state.mode !== mode || state.current !== series) return;
+  if (mode === 'mpr') {
+    const fresh = mpr.get('k')?.source instanceof PlaneSource && (mpr.get('k')!.source as PlaneSource).volume === volume;
+    if (!fresh) {
+      for (const axis of AXES) {
+        const vp = mprViewport(axis);
+        const source = new PlaneSource(volume, axis);
+        vp.label = source.name;
+        vp.setSource(source);
+      }
+      const [nx, ny, nz] = volume.dims;
+      cursorVoxel = [nx / 2, ny / 2, nz / 2];
+      syncCrosshair('k');
+    }
+    setTool(main.tool === 'window' ? 'crosshair' : main.tool);
+    setActive(mpr.get('k')!);
+  } else {
+    try {
+      three ??= new ThreeView($('#three'), { toast });
+      three.setVolume(volume);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), 6000);
+      setMode('2d');
+      return;
+    }
+  }
+  syncControls();
+}
+
+document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode as Mode)));
 
 // ---------- loading ----------
 
@@ -68,18 +223,11 @@ async function addFiles(input: InputFile[]) {
   const images = state.instances.slice(before).filter((i) => i.hasPixels).length;
   if (!added) toast(skipped ? `No DICOM images found (${skipped} file${skipped === 1 ? '' : 's'} skipped)` : 'Those files are already open');
   else toast(`Opened ${added} file${added === 1 ? '' : 's'}${images < added ? ` (${added - images} without images)` : ''}${skipped ? ` · ${skipped} skipped` : ''}`);
-  if (!state.current || !state.studies.some((s) => s.series.includes(state.current!))) {
+  const all = state.studies.flatMap((s) => s.series);
+  if (!state.current || !all.includes(state.current)) {
     const first = state.instances.slice(before).find((i) => i.hasPixels);
-    const series = state.studies.flatMap((s) => s.series).find((s) => first && s.instances.includes(first));
-    selectSeries(series ?? state.studies[0]?.series[0] ?? null);
-  } else {
-    // The open series may have gained slices.
-    const same = state.studies.flatMap((s) => s.series).find((s) => s.uid === state.current!.uid && s.studyUID === state.current!.studyUID);
-    if (same && same !== state.current) {
-      const keep = viewport.index;
-      selectSeries(same);
-      viewport.setIndex(keep);
-    }
+    const same = state.current && all.find((s) => s.uid === state.current!.uid && s.studyUID === state.current!.studyUID);
+    selectSeries(same ?? all.find((s) => first && s.instances.includes(first)) ?? all[0] ?? null);
   }
 }
 
@@ -94,11 +242,11 @@ async function loadSample() {
 function closeAll() {
   state.instances = [];
   state.studies = [];
-  state.current = null;
-  viewport.clear();
+  cache.clear();
+  selectSeries(null);
+  main.clear();
   tags.reset();
   renderStudies();
-  syncControls();
 }
 
 // ---------- sidebar ----------
@@ -178,68 +326,84 @@ function renderStudies() {
 
 function selectSeries(series: Series | null) {
   state.current = series;
-  viewport.setSeries(series);
-  ($('#preset') as HTMLSelectElement).value = 'auto';
+  main.setSource(series ? new SeriesSource(series, cache) : null);
+  presetSelect.value = 'auto';
   document.querySelectorAll<HTMLButtonElement>('.series').forEach((b) => {
     const s = state.studies[+b.dataset.study!]?.series[+b.dataset.series!];
     b.setAttribute('aria-pressed', String(s === series));
   });
-  syncControls();
+  // Re-enter the same mode for the new series (or fall back to 2D).
+  if (state.mode !== '2d' && !volumeProblem(series)) setMode(state.mode);
+  else setMode('2d');
 }
 
 // ---------- toolbar ----------
 
 const presetSelect = $<HTMLSelectElement>('#preset');
-presetSelect.insertAdjacentHTML(
-  'beforeend',
-  CT_PRESETS.map((p) => `<option value="${p.key}">${p.name} · ${p.width}/${p.center}</option>`).join(''),
-);
+presetSelect.insertAdjacentHTML('beforeend', CT_PRESETS.map((p) => `<option value="${p.key}">${p.name} · ${p.width}/${p.center}</option>`).join(''));
 presetSelect.addEventListener('change', () => applyPreset(presetSelect.value));
 
 function applyPreset(key: string) {
   if (key === 'auto' || key === '0') {
-    viewport.autoWindow();
+    targets().forEach((v) => v.autoWindow());
     presetSelect.value = 'auto';
     return;
   }
   const p = CT_PRESETS.find((x) => x.key === key);
   if (!p) return;
-  viewport.setWindow(p);
+  targets().forEach((v) => v.setWindow(p));
   presetSelect.value = key;
 }
 
 function setTool(tool: Tool) {
-  viewport.tool = tool;
-  document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
-  viewport.canvas.dataset.tool = tool;
+  if (tool === 'crosshair' && state.mode !== 'mpr') tool = 'window';
+  for (const v of [main, ...mpr.values()]) {
+    v.tool = tool;
+    v.canvas.dataset.tool = tool;
+  }
+  document.querySelectorAll<HTMLButtonElement>('button[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
 }
-document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool as Tool)));
+document.querySelectorAll<HTMLButtonElement>('button[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool as Tool)));
 setTool('window');
 
-const toggle = (fn: () => void) => () => {
-  fn();
-  viewport.draw();
+const forAll = (fn: (v: Viewport) => void) => () => {
+  targets().forEach((v) => {
+    fn(v);
+    v.draw();
+  });
   syncControls();
 };
-$('#invert').addEventListener('click', toggle(() => (viewport.invert = !viewport.invert)));
-$('#rotate').addEventListener('click', () => viewport.rotate());
-$('#flip-h').addEventListener('click', toggle(() => (viewport.flipH = !viewport.flipH)));
-$('#flip-v').addEventListener('click', toggle(() => (viewport.flipV = !viewport.flipV)));
+$('#invert').addEventListener('click', () => {
+  const on = !active.invert;
+  forAll((v) => (v.invert = on))();
+});
+$('#rotate').addEventListener('click', () => active.rotate());
+$('#flip-h').addEventListener('click', () => {
+  active.flipH = !active.flipH;
+  active.draw();
+  syncControls();
+});
+$('#flip-v').addEventListener('click', () => {
+  active.flipV = !active.flipV;
+  active.draw();
+  syncControls();
+});
 $('#reset').addEventListener('click', () => {
-  viewport.resetView();
+  if (state.mode === '3d') three?.resetView();
+  targets().forEach((v) => v.resetView());
   applyPreset('auto');
   syncControls();
 });
-$('#clear-measure').addEventListener('click', () => {
-  viewport.clearMeasurements();
-  syncControls();
+$('#clear-measure').addEventListener('click', forAll((v) => v.clearMeasurements()));
+$('#toggle-overlay').addEventListener('click', () => {
+  const on = !active.showOverlay;
+  forAll((v) => (v.showOverlay = on))();
 });
-$('#toggle-overlay').addEventListener('click', toggle(() => (viewport.showOverlay = !viewport.showOverlay)));
 $('#toggle-tags').addEventListener('click', () => setTags(!tags.open));
 $('#close-tags').addEventListener('click', () => setTags(false));
 $('#save-png').addEventListener('click', async () => {
-  const blob = await viewport.toBlob();
-  if (blob) download(blob, `image-${viewport.index + 1}.png`);
+  const blob = state.mode === '3d' ? await three?.toBlob() : await active.toBlob();
+  if (blob) download(blob, state.mode === '3d' ? '3d-view.png' : `image-${active.index + 1}.png`);
 });
 
 function setTags(open: boolean) {
@@ -250,31 +414,50 @@ function setTags(open: boolean) {
 }
 
 const sliceInput = $<HTMLInputElement>('#slice');
-sliceInput.addEventListener('input', () => viewport.setIndex(+sliceInput.value - 1));
-$('#play').addEventListener('click', () => (viewport.playing ? viewport.stop() : viewport.play()));
-$<HTMLSelectElement>('#fps').addEventListener('change', (e) => viewport.setFps(+(e.target as HTMLSelectElement).value));
+sliceInput.addEventListener('input', () => active.setIndex(+sliceInput.value - 1));
+$('#play').addEventListener('click', () => (active.playing ? active.stop() : active.play()));
+$<HTMLSelectElement>('#fps').addEventListener('change', (e) => {
+  const fps = +(e.target as HTMLSelectElement).value;
+  [main, ...mpr.values()].forEach((v) => v.setFps(fps));
+});
+
+/** The DICOM file behind what is on screen, for the tag panel. */
+function currentInstance(): Instance | null {
+  const series = state.current;
+  if (!series) return null;
+  if (state.mode === '2d') return (main.source as SeriesSource | null)?.slice(main.index)?.inst ?? null;
+  const k = mpr.get('k');
+  return series.slices[Math.min(k?.index ?? 0, series.slices.length - 1)]?.inst ?? null;
+}
 
 function syncControls() {
-  const has = !!viewport.series;
-  const n = viewport.count;
+  const has = !!state.current;
+  const n = active.count;
+  const is3d = state.mode === '3d';
   sliceInput.max = String(Math.max(1, n));
-  sliceInput.value = String(viewport.index + 1);
-  sliceInput.disabled = n < 2;
-  $('#slice-label').textContent = has ? `${viewport.index + 1} / ${n}` : '–';
-  $('#play').setAttribute('aria-pressed', String(viewport.playing));
-  ($('#play') as HTMLButtonElement).disabled = n < 2;
-  $('#invert').setAttribute('aria-pressed', String(viewport.invert));
-  $('#flip-h').setAttribute('aria-pressed', String(viewport.flipH));
-  $('#flip-v').setAttribute('aria-pressed', String(viewport.flipV));
-  $('#toggle-overlay').setAttribute('aria-pressed', String(viewport.showOverlay));
+  sliceInput.value = String(active.index + 1);
+  sliceInput.disabled = n < 2 || is3d;
+  $('#slice-label').textContent = has && !is3d ? `${active.index + 1} / ${n}` : '–';
+  $('#play').setAttribute('aria-pressed', String(active.playing));
+  ($('#play') as HTMLButtonElement).disabled = n < 2 || is3d;
+  ($('#fps') as HTMLSelectElement).disabled = is3d;
+  $('#invert').setAttribute('aria-pressed', String(active.invert));
+  $('#flip-h').setAttribute('aria-pressed', String(active.flipH));
+  $('#flip-v').setAttribute('aria-pressed', String(active.flipV));
+  $('#toggle-overlay').setAttribute('aria-pressed', String(active.showOverlay));
   $('#toggle-tags').setAttribute('aria-pressed', String(tags.open));
-  ($('#clear-measure') as HTMLButtonElement).disabled = viewport.measurementCount === 0;
   document.querySelectorAll<HTMLButtonElement>('.toolbar button, .toolbar select').forEach((b) => {
     if (b.id !== 'clear-measure') b.disabled = !has;
   });
+  ($('#clear-measure') as HTMLButtonElement).disabled = targets().every((v) => v.measurementCount === 0);
+  const problem = volumeProblem(state.current);
+  document.querySelectorAll<HTMLButtonElement>('[data-mode="mpr"], [data-mode="3d"]').forEach((b) => {
+    b.disabled = !!problem;
+    b.title = problem ?? (b.dataset.mode === 'mpr' ? 'Axial, coronal and sagittal views (X)' : '3D rendering and 3D model export (D)');
+  });
   $('#empty').hidden = has;
-  if (!has) $('#viewport-msg').hidden = true;
-  tags.show(viewport.slice?.inst.ds ?? null);
+  if (!has) showError(null);
+  tags.show(currentInstance()?.ds ?? null);
 }
 
 // ---------- export ----------
@@ -402,22 +585,27 @@ window.addEventListener('drop', async (e) => {
 
 window.addEventListener('keydown', (e) => {
   const target = e.target as HTMLElement;
-  if (target.closest('input, select, textarea, dialog') || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (!viewport.series) return;
+  if (target.closest('input, select, textarea, dialog, .three-panel') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!state.current) return;
   const k = e.key;
   const handled = () => e.preventDefault();
-  if (k === 'ArrowUp' || k === 'ArrowLeft') (viewport.step(-1), handled());
-  else if (k === 'ArrowDown' || k === 'ArrowRight') (viewport.step(1), handled());
-  else if (k === 'PageUp') (viewport.step(-10), handled());
-  else if (k === 'PageDown') (viewport.step(10), handled());
-  else if (k === 'Home') (viewport.setIndex(0), handled());
-  else if (k === 'End') (viewport.setIndex(viewport.count - 1), handled());
-  else if (k === ' ') (viewport.playing ? viewport.stop() : viewport.play(), handled());
+  if (k === 'x') return void setMode(state.mode === 'mpr' ? '2d' : 'mpr');
+  if (k === 'd') return void setMode(state.mode === '3d' ? '2d' : '3d');
+  if (state.mode === '3d') return;
+  const v = active;
+  if (k === 'ArrowUp' || k === 'ArrowLeft') (v.step(-1), handled());
+  else if (k === 'ArrowDown' || k === 'ArrowRight') (v.step(1), handled());
+  else if (k === 'PageUp') (v.step(-10), handled());
+  else if (k === 'PageDown') (v.step(10), handled());
+  else if (k === 'Home') (v.setIndex(0), handled());
+  else if (k === 'End') (v.setIndex(v.count - 1), handled());
+  else if (k === ' ') (v.playing ? v.stop() : v.play(), handled());
   else if (/^[0-6]$/.test(k)) applyPreset(k);
   else if (k === 'w') setTool('window');
   else if (k === 'p') setTool('pan');
   else if (k === 'z') setTool('zoom');
   else if (k === 'm') setTool('measure');
+  else if (k === 'c') setTool('crosshair');
   else if (k === 'i') $('#invert').click();
   else if (k === 'r') $('#rotate').click();
   else if (k === 'h') $('#flip-h').click();
@@ -427,7 +615,19 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'Escape') $('#reset').click();
 });
 
+$('#app').dataset.mode = '2d';
 syncControls();
 
 // Handy for debugging and end-to-end tests.
-Object.assign(window, { __app: { state, viewport, addFiles, loadSample } });
+Object.assign(window, {
+  __app: {
+    state,
+    get viewport() { return active; },
+    main,
+    mpr,
+    get three() { return three; },
+    addFiles,
+    loadSample,
+    setMode,
+  },
+});

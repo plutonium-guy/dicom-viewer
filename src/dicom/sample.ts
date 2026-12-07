@@ -21,33 +21,46 @@ interface Ellipsoid {
  * painted in order so later shapes sit inside earlier ones.
  */
 const HEAD: Ellipsoid[] = [
-  { c: [0, 0.02, 0], r: [0.76, 0.93, 0.9], hu: 45 }, // scalp
-  { c: [0, 0.02, 0], r: [0.71, 0.88, 0.86], hu: 1200 }, // skull
-  { c: [0, 0.03, 0.02], r: [0.65, 0.82, 0.8], hu: 38 }, // gray matter
-  { c: [0, 0.05, 0.08], r: [0.5, 0.66, 0.6], hu: 28 }, // white matter
-  { c: [-0.12, -0.02, 0.14], r: [0.06, 0.3, 0.16], hu: 6, a: -14 }, // lateral ventricles
-  { c: [0.12, -0.02, 0.14], r: [0.06, 0.3, 0.16], hu: 6, a: 14 },
-  { c: [0, 0.14, 0.04], r: [0.02, 0.1, 0.12], hu: 6 }, // third ventricle
-  { c: [0, -0.62, -0.55], r: [0.22, 0.16, 0.16], hu: -950 }, // frontal sinus
-  { c: [-0.3, -0.86, -0.45], r: [0.13, 0.11, 0.12], hu: 18 }, // eyes
-  { c: [0.3, -0.86, -0.45], r: [0.13, 0.11, 0.12], hu: 18 },
-  { c: [-0.3, -0.9, -0.45], r: [0.05, 0.04, 0.05], hu: 70 }, // lenses
-  { c: [0.3, -0.9, -0.45], r: [0.05, 0.04, 0.05], hu: 70 },
-  { c: [0.34, 0.3, 0.3], r: [0.09, 0.09, 0.09], hu: 72 }, // hyperdense lesion
-  { c: [-0.36, 0.38, -0.16], r: [0.06, 0.07, 0.06], hu: 12 }, // hypodense lesion
+  { c: [0, 0.1, -0.9], r: [0.4, 0.42, 0.5], hu: 40 }, // neck
+  { c: [0, 0.32, -0.9], r: [0.09, 0.09, 0.5], hu: 700 }, // cervical spine
+  { c: [0, 0.02, 0.02], r: [0.76, 0.93, 0.88], hu: 45 }, // scalp
+  { c: [0, -0.86, -0.38], r: [0.07, 0.1, 0.15], hu: 45 }, // nose
+  { c: [0, 0.02, 0.02], r: [0.71, 0.88, 0.84], hu: 1200 }, // skull
+  { c: [0, 0.03, 0.06], r: [0.65, 0.82, 0.76], hu: 38 }, // gray matter
+  { c: [0, 0.05, 0.12], r: [0.5, 0.66, 0.56], hu: 28 }, // white matter
+  { c: [-0.12, -0.02, 0.16], r: [0.06, 0.3, 0.16], hu: 6, a: -14 }, // lateral ventricles
+  { c: [0.12, -0.02, 0.16], r: [0.06, 0.3, 0.16], hu: 6, a: 14 },
+  { c: [0, 0.14, 0.06], r: [0.02, 0.1, 0.12], hu: 6 }, // third ventricle
+  { c: [0, -0.7, -0.06], r: [0.2, 0.12, 0.1], hu: -950 }, // frontal sinus
+  { c: [-0.3, -0.8, -0.26], r: [0.13, 0.11, 0.12], hu: 18 }, // eyes
+  { c: [0.3, -0.8, -0.26], r: [0.13, 0.11, 0.12], hu: 18 },
+  { c: [-0.3, -0.89, -0.26], r: [0.05, 0.04, 0.05], hu: 70 }, // lenses
+  { c: [0.3, -0.89, -0.26], r: [0.05, 0.04, 0.05], hu: 70 },
+  { c: [0.34, 0.3, 0.32], r: [0.09, 0.09, 0.09], hu: 72 }, // hyperdense lesion
+  { c: [-0.36, 0.38, -0.12], r: [0.06, 0.07, 0.06], hu: 12 }, // hypodense lesion
 ];
 
-function huAt(x: number, y: number, z: number): number {
+/**
+ * Value at a point with partial-volume edges: each shape blends in over about one voxel, using
+ * the voxel size per axis (so thick slices blur along z like a real scanner).
+ */
+function huAt(x: number, y: number, z: number, shapes: Ellipsoid[], vox: [number, number, number]): number {
   let hu = -1000;
-  for (const e of HEAD) {
+  for (const e of shapes) {
     let dx = x - e.c[0];
     let dy = y - e.c[1];
     if (e.a) {
       const t = (e.a * Math.PI) / 180;
       [dx, dy] = [dx * Math.cos(t) + dy * Math.sin(t), -dx * Math.sin(t) + dy * Math.cos(t)];
     }
-    const q = (dx / e.r[0]) ** 2 + (dy / e.r[1]) ** 2 + ((z - e.c[2]) / e.r[2]) ** 2;
-    if (q <= 1) hu = e.hu;
+    const dz = z - e.c[2];
+    const q = (dx / e.r[0]) ** 2 + (dy / e.r[1]) ** 2 + (dz / e.r[2]) ** 2;
+    // Signed distance in voxels ≈ (1 - q) / |∇q| with the gradient measured per voxel.
+    const gx = ((2 * dx) / e.r[0] ** 2) * vox[0];
+    const gy = ((2 * dy) / e.r[1] ** 2) * vox[1];
+    const gz = ((2 * dz) / e.r[2] ** 2) * vox[2];
+    const w = Math.min(1, Math.max(0, 0.5 + (1 - q) / (Math.hypot(gx, gy, gz) || 1e-9)));
+    if (w > 0) hu += w * (e.hu - hu);
   }
   return hu;
 }
@@ -63,13 +76,15 @@ function rng(seed: number) {
 export interface SampleOptions {
   size?: number;
   slices?: number;
+  /** mm between slices; defaults to covering the head (230 mm) in `slices`. */
+  thickness?: number;
   patientName?: string;
 }
 
 /** Builds a CT series of a head phantom as standard DICOM files (Explicit VR Little Endian). */
-export function makeSampleSeries({ size = 256, slices = 40, patientName = 'PHANTOM^HEAD' }: SampleOptions = {}): SampleFile[] {
+export function makeSampleSeries({ size = 256, slices = 96, thickness, patientName = 'PHANTOM^HEAD' }: SampleOptions = {}): SampleFile[] {
   const spacing = 230 / size;
-  const thickness = 4;
+  thickness ??= Math.round((230 / slices) * 10) / 10;
   const studyUID = '2.25.276153849620184237102857634172309458821';
   const seriesUID = '2.25.276153849620184237102857634172309458822';
   const frameOfReference = '2.25.276153849620184237102857634172309458823';
@@ -81,18 +96,18 @@ export function makeSampleSeries({ size = 256, slices = 40, patientName = 'PHANT
     const z = 1 - ((s + 0.5) / slices) * 2;
     const px = new Uint16Array(size * size);
     const step = 2 / size;
+    const vox: [number, number, number] = [step, step, 2 / slices];
+    // Only shapes this slice reaches (plus a voxel of blur).
+    const shapes = HEAD.filter((e) => Math.abs(z - e.c[2]) <= e.r[2] + vox[2]);
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        // 2×2 supersampling softens edges like a real scanner's partial-volume effect.
-        let hu = 0;
-        for (const oy of [0.25, 0.75]) for (const ox of [0.25, 0.75]) hu += huAt((x + ox) * step - 1, (y + oy) * step - 1, z);
-        hu /= 4;
+        let hu = huAt((x + 0.5) * step - 1, (y + 0.5) * step - 1, z, shapes, vox);
         hu += hu > -900 ? (noise() + noise() - 1) * 7 : 0;
         px[y * size + x] = Math.max(0, Math.round(hu + 1024));
       }
     }
     const sop = `2.25.27615384962018423710285763417230945${(9000 + s).toString()}`;
-    const zmm = (slices / 2 - s) * thickness;
+    const zmm = (slices / 2 - s) * thickness!;
     const dataset = {
       SpecificCharacterSet: 'ISO_IR 100',
       ImageType: ['ORIGINAL', 'PRIMARY', 'AXIAL'],
@@ -112,7 +127,7 @@ export function makeSampleSeries({ size = 256, slices = 40, patientName = 'PHANT
       ReferringPhysicianName: 'Example^Referrer',
       StationName: 'CT-DEMO-1',
       StudyDescription: 'Head phantom (synthetic)',
-      SeriesDescription: 'Axial 4mm',
+      SeriesDescription: `Axial ${thickness}mm`,
       OperatorsName: 'Example^Operator',
       PatientName: patientName,
       PatientID: 'SAMPLE-001',

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>How to open DICOM files online (free, private, no upload) — DICOM Viewer</title>
-  <meta name="description" content="Open .dcm files from an MRI or CT CD in your browser, measure, read DICOM tags and make anonymized copies for research or teaching. Free, no upload, no install. Guide, features and FAQ." />
+  <meta name="description" content="Open .dcm files from an MRI or CT CD in your browser, view them in 3D, export STL models for 3D printing, read DICOM tags and make anonymized copies. Free, no upload, no install. Guide and FAQ." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#0b0e12" />
   <link rel="canonical" href="__SITE_URL__about/" />
@@ -25,6 +25,7 @@
         { "@type": "Question", "name": "How do I open the DICOM files on a CD from my hospital?", "acceptedAnswer": { "@type": "Answer", "text": "Click Folder and choose the CD (or a copy of it). The viewer reads every file inside, skips the DICOMDIR index and viewer programs, and groups the images into series." } },
         { "@type": "Question", "name": "Which DICOM files are supported?", "acceptedAnswer": { "@type": "Answer", "text": "MRI, CT, X-ray (CR/DX), ultrasound, PET and most other images, including multi-frame files. Uncompressed, RLE, JPEG Baseline, JPEG Lossless, JPEG-LS and JPEG 2000 encodings are supported. 12-bit lossy JPEG and HTJ2K are not yet supported." } },
         { "@type": "Question", "name": "What does the anonymize export remove?", "acceptedAnswer": { "@type": "Answer", "text": "It follows the DICOM PS3.15 Basic Application Level Confidentiality Profile: it replaces the patient name and ID, removes addresses, institutions, staff names, device identifiers, free-text comments and private vendor tags, replaces every instance UID consistently, and shifts or removes dates. It does not remove text burned into the image pixels, so check ultrasound and screenshot images by eye." } },
+        { "@type": "Question", "name": "Can I turn a CT scan into a 3D model or STL?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Switch to 3D, pick the Bone (or Skin) surface, set the threshold and crop, and click Export 3D model. You get a closed STL or OBJ mesh in millimetres for 3D printing or Blender, made entirely in your browser." } },
         { "@type": "Question", "name": "Can I use it for diagnosis?", "acceptedAnswer": { "@type": "Answer", "text": "No. It is a free tool for viewing, teaching and research and is not a certified medical device." } }
       ]
     }
@@ -53,6 +54,25 @@
       <li>Use <em>Measure</em> to draw a line; the length is shown in millimetres from the pixel spacing. The value under the cursor is shown in Hounsfield units for CT.</li>
       <li>Press <kbd>T</kbd> to see every DICOM tag of the current image, and search them by name, number or value.</li>
     </ol>
+
+    <h2>3D: MPR, volume rendering and STL export</h2>
+    <p>
+      Any CT or MRI series with evenly spaced slices can be viewed in 3D. Press <kbd>X</kbd> (or <em>MPR</em>) for
+      axial, coronal and sagittal views side by side — click with the crosshair to point all three at the same spot.
+      Press <kbd>D</kbd> (or <em>3D</em>) to render the whole scan on your graphics card:
+    </p>
+    <ul>
+      <li><strong>Bone</strong> and <strong>Skin</strong> show a lit surface at a threshold you can drag (in Hounsfield units for CT).</li>
+      <li><strong>Tissue</strong> blends soft tissue and bone with colour and transparency.</li>
+      <li><strong>MIP</strong> (maximum intensity projection) shows the brightest structures, as used for contrast-filled vessels.</li>
+      <li>Rotate, pan and zoom with the mouse or touch; crop the volume from any side to look inside.</li>
+    </ul>
+    <p>
+      <em>Export 3D model</em> turns the surface at the current threshold and crop into an <strong>STL</strong> or
+      <strong>OBJ</strong> file in millimetres — ready for a 3D-printing slicer, Blender or MeshLab. The mesh is closed
+      (watertight), can be smoothed, and keeps only the largest piece by default so the scanner table and loose noise
+      are dropped. Left and right are preserved, so a printed skull is not mirrored.
+    </p>
 
     <h2>Opening the CD or USB stick from your hospital</h2>
     <p>
@@ -84,6 +104,7 @@
       <li><strong>Images:</strong> 8–32-bit grayscale, MONOCHROME1 and 2, RGB, YBR and palette color, multi-frame files.</li>
       <li><strong>Viewing:</strong> window/level, CT presets, zoom, pan, rotate, flip, invert, cine playback, pinch-zoom on touch screens.</li>
       <li><strong>Measuring:</strong> length in millimetres and pixel values (HU) under the cursor.</li>
+      <li><strong>3D:</strong> MPR with linked crosshair, GPU volume rendering (surface, tissue, MIP), crop box, STL/OBJ export.</li>
       <li><strong>Tags:</strong> full tag browser with sequences and search.</li>
       <li><strong>Export:</strong> anonymized DICOM zip, or the current view as a PNG without patient text.</li>
     </ul>
@@ -96,6 +117,7 @@
       <tr><td><kbd>W</kbd> <kbd>P</kbd> <kbd>Z</kbd> <kbd>M</kbd></td><td>Window/level, pan, zoom, measure tool</td></tr>
       <tr><td><kbd>1</kbd>–<kbd>6</kbd>, <kbd>0</kbd></td><td>CT window presets, automatic window</td></tr>
       <tr><td><kbd>I</kbd> <kbd>R</kbd> <kbd>H</kbd> <kbd>V</kbd></td><td>Invert, rotate, flip horizontally, flip vertically</td></tr>
+      <tr><td><kbd>X</kbd> <kbd>D</kbd> <kbd>C</kbd></td><td>MPR, 3D, crosshair tool</td></tr>
       <tr><td><kbd>O</kbd> <kbd>T</kbd> <kbd>Esc</kbd></td><td>Overlay text, tags, reset view</td></tr>
     </table>
 
@@ -106,6 +128,8 @@
     <p>MRI, CT, X-ray (CR/DX), ultrasound, PET and most other images, including multi-frame files. 12-bit lossy JPEG and HTJ2K are not yet supported; their tags can still be viewed and anonymized.</p>
     <h3>Is there a size limit?</h3>
     <p>Only your device's memory. Studies of a few thousand images open fine on a laptop; images are decoded as you scroll.</p>
+    <h3>Can I 3D print my scan?</h3>
+    <p>Yes. Open the CT, press 3D, choose Bone, adjust the threshold and crop, and click Export 3D model to get an STL. Thin slices (1 mm or less) give the best results.</p>
     <h3>Can I use it for diagnosis?</h3>
     <p>No. It is a free tool for viewing, teaching and research and is not a certified medical device.</p>
   </main>

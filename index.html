@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>DICOM Viewer Online — Free, Private, No Upload · MRI &amp; CT in your browser</title>
-    <meta name="description" content="Open DICOM files (MRI, CT, X-ray, ultrasound) right in your browser. Scroll slices, adjust window/level, measure, inspect tags and export anonymized copies. Free, no upload, no sign-up — files never leave your device." />
+    <meta name="description" content="Open DICOM files (MRI, CT, X-ray, ultrasound) in your browser. Scroll slices, MPR, 3D volume rendering, export STL for 3D printing, measure, read tags and anonymize. Free, no upload — files never leave your device." />
     <link rel="canonical" href="__SITE_URL__" />
     <meta name="theme-color" content="#0b0e12" />
     <meta name="color-scheme" content="dark" />
@@ -14,7 +14,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="DICOM Viewer" />
     <meta property="og:title" content="DICOM Viewer Online — free, private, no upload" />
-    <meta property="og:description" content="View MRI and CT scans in your browser, measure, inspect tags and export anonymized DICOM. Your files never leave your device." />
+    <meta property="og:description" content="View MRI and CT scans in 2D, MPR and 3D, export STL models and anonymized DICOM. Your files never leave your device." />
     <meta property="og:url" content="__SITE_URL__" />
     <meta property="og:image" content="__SITE_URL__og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -30,7 +30,7 @@
         "@type": "WebApplication",
         "name": "DICOM Viewer",
         "url": "__SITE_URL__",
-        "description": "Free in-browser DICOM viewer for MRI and CT with window/level, measurements, tag browser and anonymized export. Files are processed locally and never uploaded.",
+        "description": "Free in-browser DICOM viewer for MRI and CT with MPR, 3D volume rendering, STL export, measurements, tag browser and anonymized export. Files are processed locally and never uploaded.",
         "applicationCategory": "MedicalApplication",
         "operatingSystem": "Any (modern web browser)",
         "browserRequirements": "Requires JavaScript and WebAssembly",
@@ -41,6 +41,9 @@
           "MRI, CT, X-ray, ultrasound, multi-frame",
           "JPEG, JPEG Lossless, JPEG-LS, JPEG 2000 and RLE compressed images",
           "Window/level with CT presets",
+          "MPR: axial, coronal and sagittal reformats with a linked crosshair",
+          "3D volume rendering: bone and skin surfaces, tissue, MIP, crop box",
+          "Export 3D models as STL or OBJ for 3D printing",
           "Zoom, pan, rotate, flip, invert, cine playback",
           "Length measurement in millimetres and Hounsfield units under the cursor",
           "Searchable DICOM tag browser",
@@ -82,7 +85,12 @@
 
       <section class="stage" aria-label="Viewer">
         <div class="toolbar" role="toolbar" aria-label="Image tools">
-          <div class="seg" role="radiogroup" aria-label="Mouse tool">
+          <div class="seg modes" role="radiogroup" aria-label="View">
+            <button type="button" data-mode="2d" aria-pressed="true" title="Original images">2D</button>
+            <button type="button" data-mode="mpr" aria-pressed="false" title="Axial, coronal and sagittal views (X)">MPR</button>
+            <button type="button" data-mode="3d" aria-pressed="false" title="3D rendering and 3D model export (D)">3D</button>
+          </div>
+          <div class="seg tools-2d" role="radiogroup" aria-label="Mouse tool">
             <button type="button" data-tool="window" aria-pressed="true" title="Window / level (W) — drag left/right for width, up/down for level. Right-drag always adjusts it.">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16Z" class="fill" /></svg><span>W/L</span>
             </button>
@@ -95,16 +103,19 @@
             <button type="button" data-tool="measure" aria-pressed="false" title="Measure length (M)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 14-14 4 4L7 21Z" /><path d="m7 13 2 2M10 10l2 2M13 7l2 2" /></svg><span>Measure</span>
             </button>
+            <button type="button" data-tool="crosshair" aria-pressed="false" title="Crosshair (C) — click to point all three views at the same spot" class="mpr-only">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v6M12 15v6M3 12h6M15 12h6" /><circle cx="12" cy="12" r="1.5" class="fill" /></svg><span>Crosshair</span>
+            </button>
           </div>
 
-          <label class="select" title="Window presets (keys 1–6, 0 = auto)">
+          <label class="select tools-2d" title="Window presets (keys 1–6, 0 = auto)">
             <span class="sr-only">Window preset</span>
             <select id="preset">
               <option value="auto">Auto window</option>
             </select>
           </label>
 
-          <div class="group-btns">
+          <div class="group-btns tools-2d">
             <button type="button" class="icon" id="invert" aria-pressed="false" title="Invert (I)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 4v16a8 8 0 0 0 0-16Z" class="fill" /></svg></button>
             <button type="button" class="icon" id="rotate" title="Rotate 90° (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" /></svg></button>
             <button type="button" class="icon" id="flip-h" aria-pressed="false" title="Flip horizontal (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M9 7 4 17h5ZM15 7l5 10h-5Z" /></svg></button>
@@ -115,7 +126,7 @@
 
           <div class="spacer"></div>
 
-          <button type="button" class="btn small" id="toggle-overlay" aria-pressed="true" title="Show patient text on the image (O)">Overlay</button>
+          <button type="button" class="btn small tools-2d" id="toggle-overlay" aria-pressed="true" title="Show patient text on the image (O)">Overlay</button>
           <button type="button" class="btn small" id="toggle-tags" aria-pressed="false" title="DICOM tags (T)">Tags</button>
           <button type="button" class="btn small" id="save-png" title="Save the current view as PNG (no patient text)">PNG</button>
           <button type="button" class="btn small accent" id="anonymize" title="Export an anonymized copy">
@@ -124,7 +135,56 @@
           </button>
         </div>
 
-        <div class="viewport" id="viewport">
+        <div class="stage-body">
+          <div class="viewport" id="viewport"></div>
+          <div class="mpr" id="mpr" hidden>
+            <div class="mpr-cell" data-axis="k"></div>
+            <div class="mpr-cell" data-axis="j"></div>
+            <div class="mpr-cell" data-axis="i"></div>
+          </div>
+          <div class="three" id="three" hidden>
+            <div class="three-view" id="three-view"></div>
+            <aside class="three-panel" aria-label="3D settings">
+              <section>
+                <h3>Render</h3>
+                <div class="seg wrap" id="render-presets" role="radiogroup" aria-label="Render preset"></div>
+                <label class="range-field"><span id="iso-label">Threshold</span><output id="iso-value"></output>
+                  <input type="range" id="iso" aria-labelledby="iso-label" />
+                </label>
+              </section>
+              <section>
+                <h3>View</h3>
+                <div class="btn-row">
+                  <button type="button" class="btn small" data-view="front">Front</button>
+                  <button type="button" class="btn small" data-view="side">Side</button>
+                  <button type="button" class="btn small" data-view="top">Top</button>
+                  <button type="button" class="btn small ghost" id="view-reset">Reset</button>
+                </div>
+                <p class="hint">Drag to rotate · Shift/right-drag to pan · scroll to zoom</p>
+              </section>
+              <section>
+                <h3>Crop <button type="button" class="link small" id="crop-reset">reset</button></h3>
+                <div id="crop"></div>
+              </section>
+              <section>
+                <h3>3D model</h3>
+                <div class="grid2 tight">
+                  <label class="field"><span>Format</span>
+                    <select id="mesh-format" class="text"><option value="stl">STL (3D printing)</option><option value="obj">OBJ</option></select>
+                  </label>
+                  <label class="field"><span>Detail</span>
+                    <select id="mesh-step" class="text"><option value="0">Auto</option><option value="1">Full</option><option value="2">½</option><option value="3">⅓</option><option value="4">¼</option></select>
+                  </label>
+                </div>
+                <label class="check"><input type="checkbox" id="mesh-largest" checked /> <span>Keep largest piece only</span></label>
+                <label class="check"><input type="checkbox" id="mesh-smooth" checked /> <span>Smooth surface</span></label>
+                <button type="button" class="btn primary block" id="mesh-export">Export 3D model</button>
+                <p class="hint">Uses the threshold and crop above. Units are millimetres.</p>
+                <p class="status" id="mesh-status" role="status"></p>
+              </section>
+              <ul class="warnings" id="volume-warnings"></ul>
+            </aside>
+          </div>
           <div class="empty" id="empty">
             <div class="empty-card">
               <svg class="empty-mark" viewBox="0 0 120 120" aria-hidden="true">
@@ -136,7 +196,7 @@
                 <circle cx="72" cy="76" r="4" fill="#cfe9e6" />
               </svg>
               <h2>Drop DICOM files or a folder</h2>
-              <p>MRI, CT, X-ray and ultrasound — single files, whole folders or a .zip. Everything is read by your browser; nothing is uploaded.</p>
+              <p>MRI, CT, X-ray and ultrasound — single files, whole folders or a .zip. View slices, MPR and 3D, export 3D models. Everything is read by your browser; nothing is uploaded.</p>
               <div class="empty-actions">
                 <button class="btn primary large" id="empty-open" type="button">Open files</button>
                 <button class="btn large" id="sample" type="button">Try a sample CT</button>
@@ -145,6 +205,12 @@
             </div>
           </div>
           <div class="viewport-msg" id="viewport-msg" role="alert" hidden></div>
+          <div class="busy" id="busy" hidden>
+            <div class="busy-card">
+              <p id="busy-text">Building 3D volume…</p>
+              <div class="progress"><div class="progress-fill" id="busy-fill"></div></div>
+            </div>
+          </div>
         </div>
 
         <div class="slicebar">

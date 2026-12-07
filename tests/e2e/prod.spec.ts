@@ -1,0 +1,45 @@
+import { expect, test } from '@playwright/test';
+import { jpegLsFile, openFiles, overlay } from './fixtures';
+
+test('production build: CSP is set and WASM decoding still works under it', async ({ page }) => {
+  const violations: string[] = [];
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('/');
+  await page.evaluate(() => document.addEventListener('securitypolicyviolation', (e) => ((window as any).__csp ??= []).push(e.violatedDirective)));
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  expect(csp).toContain("connect-src 'self'");
+  expect(csp).toContain("'wasm-unsafe-eval'");
+
+  await openFiles(page, [await jpegLsFile()]);
+  await expect(overlay(page)).toContainText('Im 1 / 1');
+  await expect(page.locator('#viewport-msg')).toBeHidden();
+  await page.locator('#toggle-tags').click(); // loads dcmjs lazily
+  await expect(page.locator('.tags-body tr').first()).toBeVisible();
+  violations.push(...((await page.evaluate(() => (window as any).__csp)) ?? []));
+  expect(violations).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('SEO: metadata, structured data, about page and sitemap', async ({ page, request }) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle(/DICOM Viewer Online/);
+  const meta = (sel: string) => page.locator(sel).getAttribute('content');
+  expect((await meta('meta[name="description"]'))!.length).toBeGreaterThan(120);
+  expect(await page.locator('link[rel="canonical"]').getAttribute('href')).toBe('https://plutonium-guy.github.io/dicom-viewer/');
+  expect(await meta('meta[property="og:image"]')).toBe('https://plutonium-guy.github.io/dicom-viewer/og-image.png');
+  const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!);
+  expect(ld['@type']).toBe('WebApplication');
+
+  expect((await request.get('/og-image.png')).ok()).toBe(true);
+  expect((await request.get('/icons/icon-192.png')).ok()).toBe(true);
+  const sitemap = await (await request.get('/sitemap.xml')).text();
+  expect(sitemap).toContain('<loc>https://plutonium-guy.github.io/dicom-viewer/about/</loc>');
+
+  await page.goto('/about/');
+  await expect(page.locator('h1')).toContainText('Open DICOM files online');
+  const faq = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!);
+  expect(faq['@type']).toBe('FAQPage');
+  await expect(page.locator('a.cta').first()).toHaveAttribute('href', '../');
+});

@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DICOM Viewer Online — Free, Private, No Upload · MRI &amp; CT in your browser</title>
+    <meta name="description" content="Open DICOM files (MRI, CT, X-ray, ultrasound) right in your browser. Scroll slices, adjust window/level, measure, inspect tags and export anonymized copies. Free, no upload, no sign-up — files never leave your device." />
+    <link rel="canonical" href="__SITE_URL__" />
+    <meta name="theme-color" content="#0b0e12" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DICOM Viewer" />
+    <meta property="og:title" content="DICOM Viewer Online — free, private, no upload" />
+    <meta property="og:description" content="View MRI and CT scans in your browser, measure, inspect tags and export anonymized DICOM. Your files never leave your device." />
+    <meta property="og:url" content="__SITE_URL__" />
+    <meta property="og:image" content="__SITE_URL__og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="DICOM Viewer Online — free, private, no upload" />
+    <meta name="twitter:description" content="View MRI and CT scans in your browser and export anonymized DICOM. No upload." />
+    <meta name="twitter:image" content="__SITE_URL__og-image.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "DICOM Viewer",
+        "url": "__SITE_URL__",
+        "description": "Free in-browser DICOM viewer for MRI and CT with window/level, measurements, tag browser and anonymized export. Files are processed locally and never uploaded.",
+        "applicationCategory": "MedicalApplication",
+        "operatingSystem": "Any (modern web browser)",
+        "browserRequirements": "Requires JavaScript and WebAssembly",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "featureList": [
+          "Open DICOM files, folders and zip archives",
+          "MRI, CT, X-ray, ultrasound, multi-frame",
+          "JPEG, JPEG Lossless, JPEG-LS, JPEG 2000 and RLE compressed images",
+          "Window/level with CT presets",
+          "Zoom, pan, rotate, flip, invert, cine playback",
+          "Length measurement in millimetres and Hounsfield units under the cursor",
+          "Searchable DICOM tag browser",
+          "Anonymize and export DICOM (PS3.15 Basic Profile)",
+          "No upload: everything runs locally"
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="./" aria-label="DICOM Viewer home">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#14202a" /><circle cx="16" cy="16" r="9.5" fill="none" stroke="#56d6c9" stroke-width="2.4" /><path d="M16 9.5v13M9.5 16h13" stroke="#56d6c9" stroke-width="2" stroke-linecap="round" opacity=".55" /><circle cx="19.5" cy="13" r="2.2" fill="#56d6c9" /></svg>
+        <h1>DICOM Viewer</h1>
+      </a>
+      <span class="privacy-chip" title="Files are read by your browser. Nothing is uploaded.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" /></svg>
+        Private · nothing is uploaded
+      </span>
+      <nav class="bar-end">
+        <a class="btn ghost" href="about/">How it works</a>
+      </nav>
+    </header>
+
+    <main class="app" id="app">
+      <aside class="sidebar" aria-label="Studies">
+        <div class="side-actions">
+          <button class="btn primary" id="open-files" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6l2 2h8v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4Z" /></svg>
+            Open files
+          </button>
+          <button class="btn" id="open-folder" type="button" title="Open a whole folder (e.g. from a CD)">Folder</button>
+        </div>
+        <div id="studies" class="studies"></div>
+        <div class="side-foot">
+          <button class="link" id="clear-all" type="button" hidden>Close all</button>
+        </div>
+      </aside>
+
+      <section class="stage" aria-label="Viewer">
+        <div class="toolbar" role="toolbar" aria-label="Image tools">
+          <div class="seg" role="radiogroup" aria-label="Mouse tool">
+            <button type="button" data-tool="window" aria-pressed="true" title="Window / level (W) — drag left/right for width, up/down for level. Right-drag always adjusts it.">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16Z" class="fill" /></svg><span>W/L</span>
+            </button>
+            <button type="button" data-tool="pan" aria-pressed="false" title="Pan (P) — or Shift-drag / middle-drag">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" /></svg><span>Pan</span>
+            </button>
+            <button type="button" data-tool="zoom" aria-pressed="false" title="Zoom (Z) — drag up/down, or Ctrl/⌘ + scroll">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5M10.5 8v5M8 10.5h5" /></svg><span>Zoom</span>
+            </button>
+            <button type="button" data-tool="measure" aria-pressed="false" title="Measure length (M)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 14-14 4 4L7 21Z" /><path d="m7 13 2 2M10 10l2 2M13 7l2 2" /></svg><span>Measure</span>
+            </button>
+          </div>
+
+          <label class="select" title="Window presets (keys 1–6, 0 = auto)">
+            <span class="sr-only">Window preset</span>
+            <select id="preset">
+              <option value="auto">Auto window</option>
+            </select>
+          </label>
+
+          <div class="group-btns">
+            <button type="button" class="icon" id="invert" aria-pressed="false" title="Invert (I)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 4v16a8 8 0 0 0 0-16Z" class="fill" /></svg></button>
+            <button type="button" class="icon" id="rotate" title="Rotate 90° (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" /></svg></button>
+            <button type="button" class="icon" id="flip-h" aria-pressed="false" title="Flip horizontal (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M9 7 4 17h5ZM15 7l5 10h-5Z" /></svg></button>
+            <button type="button" class="icon" id="flip-v" aria-pressed="false" title="Flip vertical (V)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 9 17 4v5ZM7 15l10 5v-5Z" /></svg></button>
+            <button type="button" class="icon" id="reset" title="Reset view (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v5h5" /><circle cx="12" cy="12" r="1.5" class="fill" /></svg></button>
+            <button type="button" class="icon" id="clear-measure" title="Clear measurements" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></svg></button>
+          </div>
+
+          <div class="spacer"></div>
+
+          <button type="button" class="btn small" id="toggle-overlay" aria-pressed="true" title="Show patient text on the image (O)">Overlay</button>
+          <button type="button" class="btn small" id="toggle-tags" aria-pressed="false" title="DICOM tags (T)">Tags</button>
+          <button type="button" class="btn small" id="save-png" title="Save the current view as PNG (no patient text)">PNG</button>
+          <button type="button" class="btn small accent" id="anonymize" title="Export an anonymized copy">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" /></svg>
+            Anonymize &amp; export
+          </button>
+        </div>
+
+        <div class="viewport" id="viewport">
+          <div class="empty" id="empty">
+            <div class="empty-card">
+              <svg class="empty-mark" viewBox="0 0 120 120" aria-hidden="true">
+                <rect x="10" y="10" width="100" height="100" rx="18" fill="none" stroke="#2b3a46" stroke-width="2" stroke-dasharray="6 6" />
+                <ellipse cx="60" cy="62" rx="30" ry="36" fill="none" stroke="#56d6c9" stroke-width="5" />
+                <ellipse cx="60" cy="63" rx="24" ry="30" fill="#1b2b35" />
+                <ellipse cx="53" cy="60" rx="4" ry="10" fill="#0b0e12" />
+                <ellipse cx="67" cy="60" rx="4" ry="10" fill="#0b0e12" />
+                <circle cx="72" cy="76" r="4" fill="#cfe9e6" />
+              </svg>
+              <h2>Drop DICOM files or a folder</h2>
+              <p>MRI, CT, X-ray and ultrasound — single files, whole folders or a .zip. Everything is read by your browser; nothing is uploaded.</p>
+              <div class="empty-actions">
+                <button class="btn primary large" id="empty-open" type="button">Open files</button>
+                <button class="btn large" id="sample" type="button">Try a sample CT</button>
+              </div>
+              <p class="fine">Not a medical device. Not for diagnosis.</p>
+            </div>
+          </div>
+          <div class="viewport-msg" id="viewport-msg" role="alert" hidden></div>
+        </div>
+
+        <div class="slicebar">
+          <button type="button" class="icon" id="play" title="Play / pause (Space)" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="i-play"><path d="M8 5v14l11-7Z" class="fill" /></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="i-pause"><path d="M7 5h4v14H7zM13 5h4v14h-4z" class="fill" /></svg>
+          </button>
+          <label class="select tiny" title="Playback speed">
+            <span class="sr-only">Frames per second</span>
+            <select id="fps">
+              <option value="5">5 fps</option>
+              <option value="12" selected>12 fps</option>
+              <option value="24">24 fps</option>
+              <option value="40">40 fps</option>
+            </select>
+          </label>
+          <input type="range" id="slice" min="1" max="1" value="1" aria-label="Slice" />
+          <output id="slice-label">–</output>
+        </div>
+      </section>
+
+      <aside class="tags-panel" id="tags-panel" aria-label="DICOM tags" hidden>
+        <div class="tags-head">
+          <h2>Tags <span class="tags-count"></span></h2>
+          <button class="icon" id="close-tags" type="button" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+        </div>
+        <input id="tag-search" class="text" type="search" placeholder="Search tag, name or value" aria-label="Search tags" />
+        <div class="tags-scroll">
+          <table class="tags-table">
+            <thead><tr><th>Tag</th><th>Name</th><th>VR</th><th>Value</th></tr></thead>
+            <tbody class="tags-body"></tbody>
+          </table>
+        </div>
+      </aside>
+    </main>
+
+    <dialog id="export-dlg" class="dialog" aria-labelledby="export-title">
+      <form method="dialog" id="export-form">
+        <h2 id="export-title">Anonymize &amp; export</h2>
+        <p class="muted">Makes a de-identified copy as a .zip of DICOM files, following the DICOM PS3.15 Basic Profile. Your originals are not changed.</p>
+
+        <fieldset>
+          <legend>What to export</legend>
+          <label class="radio"><input type="radio" name="scope" value="series" checked /> <span>Current series <small id="scope-series"></small></span></label>
+          <label class="radio"><input type="radio" name="scope" value="all" /> <span>Everything open <small id="scope-all"></small></span></label>
+        </fieldset>
+
+        <div class="grid2">
+          <label class="field"><span>New patient name</span><input class="text" name="patientName" value="ANONYMOUS" required maxlength="64" /></label>
+          <label class="field"><span>New patient ID</span><input class="text" name="patientID" value="ANON-0001" required maxlength="64" /></label>
+        </div>
+
+        <label class="field">
+          <span>Dates</span>
+          <select name="dates" class="text">
+            <option value="shift" selected>Shift all dates by the same random offset (keeps intervals)</option>
+            <option value="remove">Remove dates and times</option>
+            <option value="keep">Keep dates</option>
+          </select>
+        </label>
+
+        <label class="check"><input type="checkbox" name="removePrivateTags" checked /> <span>Remove private (vendor) tags</span></label>
+        <label class="check"><input type="checkbox" name="keepDescriptions" checked /> <span>Keep study and series descriptions</span></label>
+        <label class="check"><input type="checkbox" name="keepPatientCharacteristics" /> <span>Keep sex, age, height and weight</span></label>
+
+        <p class="warn" id="burned-in" hidden></p>
+
+        <div class="progress" id="export-progress" hidden><div class="progress-fill"></div></div>
+        <p class="status" id="export-status" role="status"></p>
+
+        <div class="dialog-actions">
+          <button class="btn ghost" value="cancel" type="submit" formnovalidate id="export-cancel">Cancel</button>
+          <button class="btn primary" type="button" id="export-run">Export .zip</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="drop-hint" id="drop-hint" aria-hidden="true"><div>Drop to open</div></div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <input type="file" id="file-input" multiple hidden />
+    <input type="file" id="folder-input" webkitdirectory multiple hidden />
+
+    <noscript><p class="noscript">This DICOM viewer runs entirely in your browser and needs JavaScript. Your files are never uploaded.</p></noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

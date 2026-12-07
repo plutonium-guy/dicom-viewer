@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>How to open DICOM files online (free, private, no upload) — DICOM Viewer</title>
+  <meta name="description" content="Open .dcm files from an MRI or CT CD in your browser, measure, read DICOM tags and make anonymized copies for research or teaching. Free, no upload, no install. Guide, features and FAQ." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#0b0e12" />
+  <link rel="canonical" href="__SITE_URL__about/" />
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="DICOM Viewer" />
+  <meta property="og:title" content="How to open DICOM files online — free and private" />
+  <meta property="og:description" content="View MRI and CT scans in your browser and export anonymized DICOM. Nothing is uploaded." />
+  <meta property="og:url" content="__SITE_URL__about/" />
+  <meta property="og:image" content="__SITE_URL__og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "mainEntity": [
+        { "@type": "Question", "name": "Are my scans uploaded anywhere?", "acceptedAnswer": { "@type": "Answer", "text": "No. Files are read and decoded by your own browser. The page has no server-side processing, and its security policy blocks sending data to any other site." } },
+        { "@type": "Question", "name": "How do I open the DICOM files on a CD from my hospital?", "acceptedAnswer": { "@type": "Answer", "text": "Click Folder and choose the CD (or a copy of it). The viewer reads every file inside, skips the DICOMDIR index and viewer programs, and groups the images into series." } },
+        { "@type": "Question", "name": "Which DICOM files are supported?", "acceptedAnswer": { "@type": "Answer", "text": "MRI, CT, X-ray (CR/DX), ultrasound, PET and most other images, including multi-frame files. Uncompressed, RLE, JPEG Baseline, JPEG Lossless, JPEG-LS and JPEG 2000 encodings are supported. 12-bit lossy JPEG and HTJ2K are not yet supported." } },
+        { "@type": "Question", "name": "What does the anonymize export remove?", "acceptedAnswer": { "@type": "Answer", "text": "It follows the DICOM PS3.15 Basic Application Level Confidentiality Profile: it replaces the patient name and ID, removes addresses, institutions, staff names, device identifiers, free-text comments and private vendor tags, replaces every instance UID consistently, and shifts or removes dates. It does not remove text burned into the image pixels, so check ultrasound and screenshot images by eye." } },
+        { "@type": "Question", "name": "Can I use it for diagnosis?", "acceptedAnswer": { "@type": "Answer", "text": "No. It is a free tool for viewing, teaching and research and is not a certified medical device." } }
+      ]
+    }
+  </script>
+  <link rel="stylesheet" href="/src/about.css" />
+</head>
+<body>
+  <header>
+    <a class="brand" href="../"><img src="../icons/icon.svg" alt="" width="28" height="28" /> DICOM Viewer</a>
+    <a class="cta small" href="../">Open the viewer</a>
+  </header>
+  <main>
+    <h1>Open DICOM files online — free, private, no upload</h1>
+    <p class="lead">
+      DICOM Viewer opens MRI, CT, X-ray and ultrasound images straight in your browser. Scroll through slices, adjust
+      contrast, measure, read the DICOM tags and export an anonymized copy for research or teaching. Your files are read
+      on your own device and are never sent anywhere.
+    </p>
+    <p><a class="cta" href="../">Open DICOM Viewer</a></p>
+
+    <h2>How to view a DICOM file</h2>
+    <ol>
+      <li>Open <a href="../">DICOM Viewer</a> and drop your <code>.dcm</code> files, a whole folder, or a <code>.zip</code> onto the page. You can also click <em>Open files</em> or <em>Folder</em>.</li>
+      <li>Pick a series on the left. Scroll with the mouse wheel or the arrow keys to move through slices, or press <kbd>Space</kbd> to play them as a cine loop.</li>
+      <li>Drag with the right mouse button (or the <em>W/L</em> tool) to change brightness and contrast. For CT, keys <kbd>1</kbd>–<kbd>6</kbd> pick soft tissue, lung, bone, brain, liver and mediastinum windows.</li>
+      <li>Use <em>Measure</em> to draw a line; the length is shown in millimetres from the pixel spacing. The value under the cursor is shown in Hounsfield units for CT.</li>
+      <li>Press <kbd>T</kbd> to see every DICOM tag of the current image, and search them by name, number or value.</li>
+    </ol>
+
+    <h2>Opening the CD or USB stick from your hospital</h2>
+    <p>
+      Hospitals usually hand out scans on a disc with a <code>DICOMDIR</code> file and a bundled Windows viewer. You don't
+      need either: click <em>Folder</em>, select the disc (or a copy of it), and every image on it is grouped into studies
+      and series. It works the same on Mac, Windows, Linux and ChromeOS.
+    </p>
+
+    <h2>Anonymize DICOM for research and teaching</h2>
+    <p>
+      <em>Anonymize &amp; export</em> writes a de-identified copy as a <code>.zip</code>, following the DICOM PS3.15
+      Basic Application Level Confidentiality Profile:
+    </p>
+    <ul>
+      <li>Patient name and ID are replaced with values you choose; several patients are numbered.</li>
+      <li>Birth date, addresses, phone numbers, institution and department, referring, performing and reading physicians, operators, station names and device serial numbers are removed.</li>
+      <li>All study, series and instance UIDs are replaced, consistently across the export, so the series still load together.</li>
+      <li>Dates are shifted by one random offset (intervals between scans are kept), removed, or kept — your choice.</li>
+      <li>Private vendor tags, comments, curves and overlays are removed. Pixel data is copied bit-for-bit.</li>
+    </ul>
+    <p class="note">
+      Header anonymization cannot remove text burned into the image itself. Ultrasound, screen captures and scanned film
+      often show the patient's name in the picture — the export warns you about those, so check them before sharing.
+    </p>
+
+    <h2>Features</h2>
+    <ul>
+      <li><strong>Formats:</strong> uncompressed (implicit/explicit VR, big endian, deflated), RLE, JPEG Baseline, JPEG Lossless, JPEG-LS and JPEG 2000, using WebAssembly decoders.</li>
+      <li><strong>Images:</strong> 8–32-bit grayscale, MONOCHROME1 and 2, RGB, YBR and palette color, multi-frame files.</li>
+      <li><strong>Viewing:</strong> window/level, CT presets, zoom, pan, rotate, flip, invert, cine playback, pinch-zoom on touch screens.</li>
+      <li><strong>Measuring:</strong> length in millimetres and pixel values (HU) under the cursor.</li>
+      <li><strong>Tags:</strong> full tag browser with sequences and search.</li>
+      <li><strong>Export:</strong> anonymized DICOM zip, or the current view as a PNG without patient text.</li>
+    </ul>
+
+    <h2>Keyboard shortcuts</h2>
+    <table>
+      <tr><td><kbd>↑</kbd> <kbd>↓</kbd> / wheel</td><td>Previous / next slice</td></tr>
+      <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>Jump 10 slices</td></tr>
+      <tr><td><kbd>Space</kbd></td><td>Play / pause</td></tr>
+      <tr><td><kbd>W</kbd> <kbd>P</kbd> <kbd>Z</kbd> <kbd>M</kbd></td><td>Window/level, pan, zoom, measure tool</td></tr>
+      <tr><td><kbd>1</kbd>–<kbd>6</kbd>, <kbd>0</kbd></td><td>CT window presets, automatic window</td></tr>
+      <tr><td><kbd>I</kbd> <kbd>R</kbd> <kbd>H</kbd> <kbd>V</kbd></td><td>Invert, rotate, flip horizontally, flip vertically</td></tr>
+      <tr><td><kbd>O</kbd> <kbd>T</kbd> <kbd>Esc</kbd></td><td>Overlay text, tags, reset view</td></tr>
+    </table>
+
+    <h2>FAQ</h2>
+    <h3>Are my scans uploaded anywhere?</h3>
+    <p>No. Files are read and decoded by your own browser. The page has no server-side processing, and its security policy blocks sending data to any other site.</p>
+    <h3>Which DICOM files are supported?</h3>
+    <p>MRI, CT, X-ray (CR/DX), ultrasound, PET and most other images, including multi-frame files. 12-bit lossy JPEG and HTJ2K are not yet supported; their tags can still be viewed and anonymized.</p>
+    <h3>Is there a size limit?</h3>
+    <p>Only your device's memory. Studies of a few thousand images open fine on a laptop; images are decoded as you scroll.</p>
+    <h3>Can I use it for diagnosis?</h3>
+    <p>No. It is a free tool for viewing, teaching and research and is not a certified medical device.</p>
+  </main>
+  <footer>DICOM Viewer runs entirely in your browser. Not a medical device; not for diagnostic use.</footer>
+</body>
+</html>

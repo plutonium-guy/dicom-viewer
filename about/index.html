@@ -26,6 +26,7 @@
         { "@type": "Question", "name": "Which DICOM files are supported?", "acceptedAnswer": { "@type": "Answer", "text": "MRI, CT, X-ray (CR/DX), ultrasound, PET and most other images, including multi-frame files. Uncompressed, RLE, JPEG Baseline, JPEG Lossless, JPEG-LS and JPEG 2000 encodings are supported. 12-bit lossy JPEG and HTJ2K are not yet supported." } },
         { "@type": "Question", "name": "What does the anonymize export remove?", "acceptedAnswer": { "@type": "Answer", "text": "It follows the DICOM PS3.15 Basic Application Level Confidentiality Profile: it replaces the patient name and ID, removes addresses, institutions, staff names, device identifiers, free-text comments and private vendor tags, replaces every instance UID consistently, and shifts or removes dates. It does not remove text burned into the image pixels, so check ultrasound and screenshot images by eye." } },
         { "@type": "Question", "name": "Can I turn a CT scan into a 3D model or STL?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Switch to 3D, pick the Bone (or Skin) surface, set the threshold and crop, and click Export 3D model. You get a closed STL or OBJ mesh in millimetres for 3D printing or Blender, made entirely in your browser." } },
+        { "@type": "Question", "name": "Can it segment organs or lesions automatically?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, with a click or a box. Region growing fills a structure from one click; the AI box uses LiteMedSAM, a medical Segment-Anything model, which runs in your browser on WebGPU (or WebAssembly) and follows the structure slice by slice. Volumes are shown in mL and each segment exports as STL. Nothing is uploaded." } },
         { "@type": "Question", "name": "Can I use it for diagnosis?", "acceptedAnswer": { "@type": "Answer", "text": "No. It is a free tool for viewing, teaching and research and is not a certified medical device." } }
       ]
     }
@@ -74,6 +75,17 @@
       are dropped. Left and right are preserved, so a printed skull is not mirrored.
     </p>
 
+    <h2>Click-to-segment: region growing and AI (LiteMedSAM)</h2>
+    <p>
+      In <em>MPR</em>, the <em>Segment</em> panel outlines structures in 3D, entirely on your device:
+    </p>
+    <ul>
+      <li><strong>Region grow</strong> (<kbd>G</kbd>): click inside a structure; every connected voxel within the tolerance of its value joins it. Instant, and good for bone, contrast-filled vessels, airways and clear lesions.</li>
+      <li><strong>AI box</strong> (<kbd>B</kbd>): drag a box around one organ or lesion. <a href="https://github.com/bowang-lab/MedSAM">LiteMedSAM</a> — a medical Segment-Anything model — outlines it, then follows it slice by slice until it fades out. It runs on your graphics card with WebGPU (about 70 ms per slice on a laptop GPU), or on the CPU with WebAssembly where WebGPU is not available. The model (48 MB) downloads once and is cached.</li>
+      <li>Each segment shows its volume in millilitres and can be renamed, hidden, or exported as an <strong>STL</strong> mesh for 3D printing.</li>
+    </ul>
+    <p class="note">Segmentations are for research, teaching and 3D printing — not for diagnosis. Always check them slice by slice.</p>
+
     <h2>Opening the CD or USB stick from your hospital</h2>
     <p>
       Hospitals usually hand out scans on a disc with a <code>DICOMDIR</code> file and a bundled Windows viewer. You don't
@@ -105,6 +117,7 @@
       <li><strong>Viewing:</strong> window/level, CT presets, zoom, pan, rotate, flip, invert, cine playback, pinch-zoom on touch screens.</li>
       <li><strong>Measuring:</strong> length in millimetres and pixel values (HU) under the cursor.</li>
       <li><strong>3D:</strong> MPR with linked crosshair, GPU volume rendering (surface, tissue, MIP), crop box, STL/OBJ export.</li>
+      <li><strong>Segmentation:</strong> 3D region growing and AI box prompts (LiteMedSAM on WebGPU/WebAssembly), volumes in mL, per-segment STL.</li>
       <li><strong>Tags:</strong> full tag browser with sequences and search.</li>
       <li><strong>Export:</strong> anonymized DICOM zip, or the current view as a PNG without patient text.</li>
     </ul>
@@ -118,6 +131,7 @@
       <tr><td><kbd>1</kbd>–<kbd>6</kbd>, <kbd>0</kbd></td><td>CT window presets, automatic window</td></tr>
       <tr><td><kbd>I</kbd> <kbd>R</kbd> <kbd>H</kbd> <kbd>V</kbd></td><td>Invert, rotate, flip horizontally, flip vertically</td></tr>
       <tr><td><kbd>X</kbd> <kbd>D</kbd> <kbd>C</kbd></td><td>MPR, 3D, crosshair tool</td></tr>
+      <tr><td><kbd>G</kbd> <kbd>B</kbd></td><td>Region grow, AI box (in MPR)</td></tr>
       <tr><td><kbd>O</kbd> <kbd>T</kbd> <kbd>Esc</kbd></td><td>Overlay text, tags, reset view</td></tr>
     </table>
 
@@ -133,6 +147,11 @@
     <h3>Can I use it for diagnosis?</h3>
     <p>No. It is a free tool for viewing, teaching and research and is not a certified medical device.</p>
   </main>
-  <footer>DICOM Viewer runs entirely in your browser. Not a medical device; not for diagnostic use.</footer>
+  <footer>
+    DICOM Viewer runs entirely in your browser. Not a medical device; not for diagnostic use.<br />
+    AI segmentation uses LiteMedSAM by the Bo Wang Lab (Apache License 2.0), converted to ONNX —
+    <a href="../models/litemedsam/NOTICE.txt">notice</a> · <a href="../models/litemedsam/LICENSE">license</a>.
+    Ma J. et al., “Segment anything in medical images”, Nature Communications 15, 654 (2024).
+  </footer>
 </body>
 </html>

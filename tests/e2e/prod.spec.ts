@@ -58,3 +58,28 @@ test('production build: 3D rendering and the mesh worker run under the CSP', asy
   await expect(page.locator('#mesh-status')).toContainText('triangles');
   expect(errors).toEqual([]);
 });
+
+test('production build: LiteMedSAM loads and runs under the CSP', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('/');
+  await page.locator('#sample').click();
+  await page.locator('[data-mode="mpr"]').click();
+  await page.waitForFunction(() => (window as any).__app.mpr.get('k')?.source);
+  await page.locator('[data-seg-tool="box"]').click();
+  await page.locator('#box-propagate').uncheck();
+  await page.locator('#model-load').click();
+  await expect(page.locator('#model-state')).toContainText('Ready', { timeout: 90_000 });
+  await page.evaluate(() => (window as any).__app.mpr.get('k').setIndex(53));
+  const at = (x: number, y: number) => page.evaluate(([px, py]) => (window as any).__app.mpr.get('k').toClient({ x: px, y: py }), [x, y]);
+  const a = await at(66, 158);
+  const b = await at(98, 196);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('#seg-status')).toContainText('Done: 1 slice', { timeout: 60_000 });
+  expect(errors).toEqual([]);
+});

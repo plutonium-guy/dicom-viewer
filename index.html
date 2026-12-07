@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>DICOM Viewer Online — Free, Private, No Upload · MRI &amp; CT in your browser</title>
-    <meta name="description" content="Open DICOM files (MRI, CT, X-ray, ultrasound) in your browser. Scroll slices, MPR, 3D volume rendering, export STL for 3D printing, measure, read tags and anonymize. Free, no upload — files never leave your device." />
+    <meta name="description" content="Open DICOM files (MRI, CT, X-ray, ultrasound) in your browser: MPR, 3D rendering, AI click-to-segment (MedSAM on WebGPU), STL export for 3D printing, measurements and anonymization. Free, no upload." />
     <link rel="canonical" href="__SITE_URL__" />
     <meta name="theme-color" content="#0b0e12" />
     <meta name="color-scheme" content="dark" />
@@ -44,6 +44,7 @@
           "MPR: axial, coronal and sagittal reformats with a linked crosshair",
           "3D volume rendering: bone and skin surfaces, tissue, MIP, crop box",
           "Export 3D models as STL or OBJ for 3D printing",
+          "Click-to-segment: 3D region growing and AI box prompts with LiteMedSAM on WebGPU",
           "Zoom, pan, rotate, flip, invert, cine playback",
           "Length measurement in millimetres and Hounsfield units under the cursor",
           "Searchable DICOM tag browser",
@@ -141,6 +142,36 @@
             <div class="mpr-cell" data-axis="k"></div>
             <div class="mpr-cell" data-axis="j"></div>
             <div class="mpr-cell" data-axis="i"></div>
+            <aside class="seg-panel" id="seg-panel" aria-label="Segmentation">
+              <section>
+                <h3>Segment</h3>
+                <div class="seg" role="radiogroup" aria-label="Segmentation method">
+                  <button type="button" data-seg-tool="grow" aria-pressed="false" title="Region grow (G)">Region grow</button>
+                  <button type="button" data-seg-tool="box" aria-pressed="false" title="AI box — LiteMedSAM (B)">AI box</button>
+                </div>
+                <p class="hint" id="seg-hint">Pick a method, then click or drag on any of the three views.</p>
+                <div id="grow-opts" hidden>
+                  <label class="range-field"><span>Tolerance</span><output id="grow-tol-value"></output>
+                    <input type="range" id="grow-tol" min="5" max="500" step="5" value="80" aria-label="Tolerance" />
+                  </label>
+                  <label class="check"><input type="checkbox" id="grow-slice" /> <span>This slice only</span></label>
+                </div>
+                <div id="box-opts" hidden>
+                  <p class="hint" id="model-status"></p>
+                  <p class="model-state" id="model-state"></p>
+                  <div class="progress" id="model-progress" hidden><div class="progress-fill"></div></div>
+                  <button type="button" class="btn small" id="model-load">Load the model</button>
+                  <label class="check"><input type="checkbox" id="box-propagate" checked /> <span>Follow through slices (3D)</span></label>
+                </div>
+                <button type="button" class="btn small ghost" id="seg-cancel" hidden>Stop</button>
+                <p class="status" id="seg-status" role="status"></p>
+              </section>
+              <section>
+                <h3>Segments <button type="button" class="link small" id="seg-clear" hidden>clear</button></h3>
+                <p class="hint" id="seg-empty">None yet.</p>
+                <ul class="seg-list" id="seg-list"></ul>
+              </section>
+            </aside>
           </div>
           <div class="three" id="three" hidden>
             <div class="three-view" id="three-view"></div>

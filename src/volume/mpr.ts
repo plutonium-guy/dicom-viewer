@@ -1,5 +1,6 @@
 import type { Frame } from '../dicom/pixels';
-import type { ImageInfo, ImageSource } from '../view/source';
+import type { Segmentation } from '../seg/segmentation';
+import type { ImageInfo, ImageSource, Overlay } from '../view/source';
 import type { Point } from '../view/viewport';
 import type { Volume } from './volume';
 
@@ -45,12 +46,12 @@ export function fromVoxel(axis: PlaneAxis, [i, j, k]: [number, number, number]):
   }
 }
 
-/** Extracts one plane image from the volume (stored Int16 values). */
-export function extractPlane(v: Volume, axis: PlaneAxis, index: number): Int16Array {
+/** Extracts one plane from voxel data laid out like the volume (stored values, or a label map). */
+export function extractPlane<T extends Int16Array | Uint8Array>(v: Volume, axis: PlaneAxis, index: number, data?: T): T {
+  const d = (data ?? v.data) as T;
   const [nx, ny] = v.dims;
   const { cols, rows } = layout(v, axis);
-  const out = new Int16Array(cols * rows);
-  const d = v.data;
+  const out = new (d.constructor as { new (n: number): T })(cols * rows);
   if (axis === 'k') {
     out.set(d.subarray(index * nx * ny, (index + 1) * nx * ny));
   } else if (axis === 'j') {
@@ -64,8 +65,36 @@ export function extractPlane(v: Volume, axis: PlaneAxis, index: number): Int16Ar
   return out;
 }
 
+/**
+ * Writes a plane mask into a label map: mask pixels become `label` where the voxel is free (or
+ * already this label); this label's voxels outside the mask on that plane are cleared.
+ * Returns the number of voxels now labelled on the plane.
+ */
+export function writePlane(v: Volume, labels: Uint8Array, axis: PlaneAxis, index: number, mask: Uint8Array, label: number): number {
+  const [nx, ny] = v.dims;
+  const { cols, rows } = layout(v, axis);
+  let n = 0;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const o = axis === 'k' ? index * nx * ny + r * nx + c : axis === 'j' ? r * nx * ny + index * nx + c : r * nx * ny + c * nx + index;
+      const cur = labels[o];
+      if (mask[r * cols + c]) {
+        if (cur === 0 || cur === label) {
+          labels[o] = label;
+          n++;
+        }
+      } else if (cur === label) {
+        labels[o] = 0;
+      }
+    }
+  }
+  return n;
+}
+
 /** One plane of a volume as a scrollable image source. */
 export class PlaneSource implements ImageSource {
+  /** Label map shown as a coloured overlay (segmentation). */
+  segmentation: Segmentation | null = null;
   readonly cols: number;
   readonly rows: number;
   readonly count: number;
@@ -87,6 +116,12 @@ export class PlaneSource implements ImageSource {
 
   async frame(i: number): Promise<Frame> {
     return { kind: 'gray', rows: this.rows, cols: this.cols, data: extractPlane(this.volume, this.axis, i), min: this.volume.dataMin, max: this.volume.dataMax };
+  }
+
+  overlay(i: number): Overlay | null {
+    const seg = this.segmentation;
+    if (!seg || !seg.segments.length) return null;
+    return { labels: extractPlane(this.volume, this.axis, i, seg.labels), colors: seg.colorTable() };
   }
 
   info(i: number): ImageInfo {

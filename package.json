@@ -18,7 +18,8 @@
     "dcmjs": "^1.1.0",
     "dicom-parser": "^1.8.21",
     "fflate": "^0.8.4",
-    "jpeg-lossless-decoder-js": "^2.1.2"
+    "jpeg-lossless-decoder-js": "^2.1.2",
+    "onnxruntime-web": "^1.31.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

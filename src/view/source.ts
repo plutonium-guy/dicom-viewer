@@ -18,6 +18,12 @@ export interface ImageInfo {
   text: { tl: string[]; tr: string[]; br: string[] };
 }
 
+/** Per-pixel label ids with an RGBA colour table (alpha 0 = transparent). */
+export interface Overlay {
+  labels: Uint8Array;
+  colors: Uint8Array;
+}
+
 /** A scrollable stack of images: an original series, or a reformatted plane of a volume. */
 export interface ImageSource {
   readonly count: number;
@@ -26,6 +32,8 @@ export interface ImageSource {
   frame(i: number): Promise<Frame>;
   info(i: number): ImageInfo;
   prefetch?(i: number): void;
+  /** Optional label overlay for image i. */
+  overlay?(i: number): Overlay | null;
 }
 
 /** The images of a series as stored in the files. */

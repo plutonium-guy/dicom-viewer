@@ -1,4 +1,4 @@
-import type { MeshRequest, MeshResponse } from '../volume/mesh.worker';
+import { buildMesh } from '../volume/mesher';
 import { planeName } from '../volume/mpr';
 import { VolumeRenderer, type RenderParams, type TFPoint } from '../volume/render3d';
 import { cropVolume, realValue, storedValue, type Crop, type Volume } from '../volume/volume';
@@ -71,7 +71,6 @@ export class ThreeView {
   private preset: Preset = CT_PRESETS[0];
   private crop: [[number, number], [number, number], [number, number]] = [[0, 1], [0, 1], [0, 1]];
   private iso: HTMLInputElement;
-  private worker: Worker | null = null;
   exporting = false;
 
   constructor(private root: HTMLElement, private events: ThreeEvents) {
@@ -220,8 +219,7 @@ export class ThreeView {
     status.textContent = `Building surface at ${Math.round(threshold)}${v.unit}…`;
     const started = performance.now();
     try {
-      this.worker ??= new Worker(new URL('../volume/mesh.worker.ts', import.meta.url), { type: 'module' });
-      const request: MeshRequest = {
+      const res = await buildMesh({
         data: sub.data,
         dims: sub.dims,
         affine: sub.affine,
@@ -232,13 +230,7 @@ export class ThreeView {
           keepLargest: (this.root.querySelector('#mesh-largest') as HTMLInputElement).checked,
           smooth: (this.root.querySelector('#mesh-smooth') as HTMLInputElement).checked ? 6 : 0,
         },
-      };
-      const res = await new Promise<MeshResponse>((resolve, reject) => {
-        this.worker!.onmessage = (e) => resolve(e.data);
-        this.worker!.onerror = (e) => reject(new Error(e.message || 'Mesh worker failed'));
-        this.worker!.postMessage(request, [sub.data.buffer]);
       });
-      if (!res.ok) throw new Error(res.error);
       const name = `${v.label.replace(/[^\w.-]+/g, '_')}-${Math.round(threshold)}.${format}`;
       download(new Blob([res.file], { type: format === 'stl' ? 'model/stl' : 'model/obj' }), name);
       const mb = (res.file.byteLength / 1e6).toFixed(1);
@@ -247,8 +239,6 @@ export class ThreeView {
       status.textContent = err instanceof Error ? err.message : String(err);
       status.classList.add('error');
       this.events.toast('3D model export failed');
-      this.worker?.terminate();
-      this.worker = null;
     } finally {
       this.exporting = false;
       button.disabled = false;

@@ -237,7 +237,12 @@ export function cropVolume(v: Volume, crop: Crop): { data: Int16Array; dims: [nu
       data.set(v.data.subarray(row + x0, row + x1 + 1), o);
       o += dims[0];
     }
+  return { data, dims, affine: shiftAffine(v, x0, y0, z0) };
+}
+
+/** The volume's affine with its origin moved to voxel (x0, y0, z0). */
+export function shiftAffine(v: Volume, x0: number, y0: number, z0: number): Float64Array {
   const a = Float64Array.from(v.affine);
   for (let r = 0; r < 3; r++) a[12 + r] += v.affine[r] * x0 + v.affine[4 + r] * y0 + v.affine[8 + r] * z0;
-  return { data, dims, affine: a };
+  return a;
 }

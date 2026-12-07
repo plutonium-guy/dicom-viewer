@@ -5,6 +5,7 @@ import { decodeFrame } from './dicom/pixels';
 import { formatDate, groupStudies, type Series, type Study } from './dicom/series';
 import { expand, fromDataTransfer, fromFileList, type InputFile } from './load';
 import { download, exportAnonymized } from './ui/export';
+import { SegmentPanel } from './ui/segment';
 import { TagPanel } from './ui/tags';
 import { ThreeView } from './ui/three';
 import { FrameCache } from './view/cache';
@@ -66,6 +67,11 @@ function mprViewport(axis: PlaneAxis): Viewport {
       cursorVoxel = toVoxel(axis, vp!.index, p);
       syncCrosshair(axis);
     },
+    onSeed: (p) => segPanel.grow(vp!.source as PlaneSource, vp!.index, p),
+    onBox: (a, b) => {
+      const w = vp!.effectiveWindow;
+      if (w) segPanel.box(vp!.source as PlaneSource, vp!.index, a, b, w);
+    },
   });
   vp.tool = main.tool;
   mpr.set(axis, vp);
@@ -94,6 +100,11 @@ const targets = (): Viewport[] => (state.mode === 'mpr' ? [...mpr.values()] : [m
 
 let three: ThreeView | null = null;
 const tags = new TagPanel($('#tags-panel'));
+const segPanel = new SegmentPanel($('#seg-panel'), {
+  redraw: () => mpr.forEach((v) => v.draw()),
+  toast,
+  setTool: (t) => setTool(t),
+});
 
 // ---------- toast ----------
 
@@ -151,7 +162,7 @@ async function setMode(mode: Mode) {
 
   if (mode === '2d') {
     setActive(main);
-    if (main.tool === 'crosshair') setTool('window');
+    if (main.tool === 'crosshair' || main.tool === 'grow' || main.tool === 'box') setTool('window');
     syncControls();
     return;
   }
@@ -167,17 +178,20 @@ async function setMode(mode: Mode) {
   if (mode === 'mpr') {
     const fresh = mpr.get('k')?.source instanceof PlaneSource && (mpr.get('k')!.source as PlaneSource).volume === volume;
     if (!fresh) {
+      const sources: PlaneSource[] = [];
       for (const axis of AXES) {
         const vp = mprViewport(axis);
         const source = new PlaneSource(volume, axis);
+        sources.push(source);
         vp.label = source.name;
         vp.setSource(source);
       }
+      segPanel.setVolume(volume, sources);
       const [nx, ny, nz] = volume.dims;
       cursorVoxel = [nx / 2, ny / 2, nz / 2];
       syncCrosshair('k');
     }
-    setTool(main.tool === 'window' ? 'crosshair' : main.tool);
+    setTool(main.tool === 'window' || main.tool === 'measure' ? 'crosshair' : main.tool);
     setActive(mpr.get('k')!);
   } else {
     try {
@@ -356,7 +370,8 @@ function applyPreset(key: string) {
 }
 
 function setTool(tool: Tool) {
-  if (tool === 'crosshair' && state.mode !== 'mpr') tool = 'window';
+  if ((tool === 'crosshair' || tool === 'grow' || tool === 'box') && state.mode !== 'mpr') tool = 'window';
+  segPanel.showTool(tool === 'grow' || tool === 'box' ? tool : null);
   for (const v of [main, ...mpr.values()]) {
     v.tool = tool;
     v.canvas.dataset.tool = tool;
@@ -606,6 +621,8 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'z') setTool('zoom');
   else if (k === 'm') setTool('measure');
   else if (k === 'c') setTool('crosshair');
+  else if (k === 'g') setTool('grow');
+  else if (k === 'b') setTool('box');
   else if (k === 'i') $('#invert').click();
   else if (k === 'r') $('#rotate').click();
   else if (k === 'h') $('#flip-h').click();
@@ -626,6 +643,7 @@ Object.assign(window, {
     main,
     mpr,
     get three() { return three; },
+    segPanel,
     addFiles,
     loadSample,
     setMode,

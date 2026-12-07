@@ -2,7 +2,7 @@ import type { Frame } from '../dicom/pixels';
 import { defaultWindow, paint, type Window } from './render';
 import type { ImageInfo, ImageSource } from './source';
 
-export type Tool = 'window' | 'pan' | 'zoom' | 'measure' | 'crosshair';
+export type Tool = 'window' | 'pan' | 'zoom' | 'measure' | 'crosshair' | 'grow' | 'box';
 
 export interface Point {
   x: number;
@@ -22,6 +22,10 @@ export interface ViewportEvents {
   onWindow?: (w: Window) => void;
   /** The user interacted with this viewport. */
   onActivate?: () => void;
+  /** Grow tool: a seed point was clicked (image pixel coordinates). */
+  onSeed?: (p: Point) => void;
+  /** Box tool: a box was drawn (image pixel coordinates). */
+  onBox?: (a: Point, b: Point) => void;
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -56,6 +60,11 @@ export class Viewport {
   private frameInfo: ImageInfo | null = null;
   private measurements = new Map<string, Measurement[]>();
   private draft: Measurement | null = null;
+  private boxDraft: Measurement | null = null;
+  private overlayCanvas = document.createElement('canvas');
+  private overlayCtx = this.overlayCanvas.getContext('2d')!;
+  /** Opacity of the segmentation overlay. */
+  overlayAlpha = 0.45;
   private cursor: Point | null = null;
   private renderToken = 0;
   private timer = 0;
@@ -252,6 +261,15 @@ export class Viewport {
     return { x: p.x, y: p.y };
   }
 
+  /** Image pixel coordinates → client (CSS px). */
+  toClient(p: Point): Point | null {
+    if (!this.frame) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const q = this.matrix().transformPoint(new DOMPoint(p.x, p.y));
+    return { x: rect.left + q.x / dpr, y: rect.top + q.y / dpr };
+  }
+
   draw() {
     const { ctx, canvas } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -271,10 +289,63 @@ export class Viewport {
       ctx.setTransform(m);
       ctx.imageSmoothingEnabled = m.a * m.a + m.b * m.b < 9; // show pixels past 3× magnification
       ctx.drawImage(this.image, 0, 0);
+      this.drawLabels(frame);
       this.drawCrosshair(m, frame);
+      this.drawBoxDraft(m);
       this.drawMeasurements(m);
     }
     this.drawOverlay(win);
+  }
+
+  /** Segmentation overlay: label ids → translucent colours, drawn with the image transform. */
+  private drawLabels(frame: Frame) {
+    const ov = this.source?.overlay?.(this.index);
+    if (!ov) return;
+    const { labels, colors } = ov;
+    if (this.overlayCanvas.width !== frame.cols || this.overlayCanvas.height !== frame.rows) {
+      this.overlayCanvas.width = frame.cols;
+      this.overlayCanvas.height = frame.rows;
+    }
+    const img = this.overlayCtx.createImageData(frame.cols, frame.rows);
+    const px = new Uint32Array(img.data.buffer);
+    const lut = new Uint32Array(256);
+    const a = Math.round(this.overlayAlpha * 255);
+    for (let id = 1; id < 256; id++) {
+      if (colors[id * 4 + 3]) lut[id] = ((a << 24) | (colors[id * 4 + 2] << 16) | (colors[id * 4 + 1] << 8) | colors[id * 4]) >>> 0;
+    }
+    let any = false;
+    for (let i = 0; i < labels.length; i++) {
+      const l = labels[i];
+      if (l) {
+        px[i] = lut[l];
+        any = true;
+      }
+    }
+    if (!any) return;
+    this.overlayCtx.putImageData(img, 0, 0);
+    const smooth = this.ctx.imageSmoothingEnabled;
+    this.ctx.imageSmoothingEnabled = false;
+    this.ctx.drawImage(this.overlayCanvas, 0, 0);
+    this.ctx.imageSmoothingEnabled = smooth;
+  }
+
+  private drawBoxDraft(m: DOMMatrix) {
+    if (!this.boxDraft) return;
+    const { a, b } = this.boxDraft;
+    const corners = [
+      [a.x, a.y], [b.x, a.y], [b.x, b.y], [a.x, b.y],
+    ].map(([x, y]) => m.transformPoint(new DOMPoint(x, y)));
+    const { ctx } = this;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.strokeStyle = '#56d6c9';
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.setLineDash([5 * dpr, 3 * dpr]);
+    ctx.beginPath();
+    corners.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   private drawCrosshair(m: DOMMatrix, frame: Frame) {
@@ -408,6 +479,13 @@ export class Viewport {
         if (p) this.draft = { a: p, b: p };
       } else if (mode === 'crosshair') {
         pick(e);
+      } else if (mode === 'box') {
+        const p = this.toImage(e.clientX, e.clientY);
+        if (p) this.boxDraft = { a: p, b: p };
+      } else if (mode === 'grow') {
+        const p = this.toImage(e.clientX, e.clientY);
+        if (p && this.frame && p.x >= 0 && p.y >= 0 && p.x < this.frame.cols && p.y < this.frame.rows) this.events.onSeed?.(p);
+        mode = null;
       }
     });
 
@@ -446,6 +524,9 @@ export class Viewport {
         if (p) this.draft.b = p;
       } else if (mode === 'crosshair') {
         pick(e);
+      } else if (mode === 'box' && this.boxDraft) {
+        const p = this.toImage(e.clientX, e.clientY);
+        if (p) this.boxDraft.b = p;
       }
       this.draw();
     });
@@ -461,6 +542,13 @@ export class Viewport {
         }
         this.draft = null;
         this.events.onChange?.();
+      }
+      if (mode === 'box' && this.boxDraft && this.frame) {
+        const { a, b } = this.boxDraft;
+        const clamp = (p: Point) => ({ x: Math.min(Math.max(p.x, 0), this.frame!.cols), y: Math.min(Math.max(p.y, 0), this.frame!.rows) });
+        const [p, q] = [clamp(a), clamp(b)];
+        this.boxDraft = null;
+        if (Math.abs(p.x - q.x) >= 3 && Math.abs(p.y - q.y) >= 3) this.events.onBox?.(p, q);
       }
       mode = null;
       last = null;
